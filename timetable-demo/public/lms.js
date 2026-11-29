@@ -7,7 +7,7 @@ const busyConnections=new Set(['restoring','opening','waiting','checking','signi
 
 export function setupLms(planner){
   let state=null,account=null,cache=null,selected=new Set(),acting=false,issued=0,applied=0,timer=null;
-  let courseSignature='',termSignature='',localNotice='',resultDetail='',failedResult=null;
+  let courseSignature='',termSignature='',localNotice='',resultDetail='',failedResult=null,justSignedIn=false;
   const running=()=>['collecting','cancelling'].includes(state?.job?.phase);
   const locked=()=>acting||running();
   const visibleCourses=()=> (state?.courses||[]).filter(course=>(!$('lms-term').value||course.termId===$('lms-term').value)&&
@@ -28,11 +28,12 @@ export function setupLms(planner){
     }
     planner.setLmsCalendar(cache);
     planner.setLmsAccount(account?{key:account,name:state.accountName||''}:null);
+    if(account&&justSignedIn){justSignedIn=false;planner.signedIn?.()}
   }
 
   function apply(next,sequence){
     if(sequence<applied)return;applied=sequence;
-    state=next;
+    state=next;if(state.connection==='error')justSignedIn=false;
     switchAccount(state.connection==='connected'&&!state.job?.reconnect?state.accountKey:null);
     const result=state.result;
     if(account&&result?.accountKey===account&&result.id!==cache?.lastResultId&&result.id!==failedResult){
@@ -152,9 +153,9 @@ export function setupLms(planner){
     const userId=$('lms-user-id').value.trim(),password=$('lms-password').value;
     $('lms-password').value='';
     if(!userId||!password){localNotice='학번과 비밀번호를 입력해 주세요.';render();return}
-    act('sign-in',{userId,password});
+    justSignedIn=true;act('sign-in',{userId,password});
   });
-  $('lms-disconnect').addEventListener('click',()=>act('disconnect'));
+  $('lms-disconnect').addEventListener('click',()=>{if(account)planner.signedOut?.();act('disconnect')});
   $('lms-focus').addEventListener('click',()=>act('focus-login'));
   $('lms-confirm').addEventListener('click',()=>act('confirm-login'));
   $('lms-sync').addEventListener('click',()=>{failedResult=null;act('collect',{courseIds:[...selected]})});

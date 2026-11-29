@@ -1,11 +1,9 @@
-
 const express = require("express");
 const router = express.Router();
 
-const { signup, login, getMe, logout } = require("./auth.controller");
+const { schoolSignIn, getMe, logout } = require("./auth.controller");
 
-router.post("/signup", signup);
-router.post("/login", login);
+router.post("/school", schoolSignIn);
 router.get("/me", getMe);
 router.post("/logout", logout);
 
