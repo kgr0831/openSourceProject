@@ -9,27 +9,144 @@ datasource db {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  studentId    String   @unique
-  passwordHash String
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id           String         @id @default(cuid())
+  // Board accounts come from the school sign-in: a hash of the LMS account id. No student number or password is kept.
+  accountKey   String?        @unique
+  // Left from the earlier password sign-up, which is no longer offered.
+  studentId    String?        @unique
+  passwordHash String?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
   posts        Post[]
+  reports      PostReport[]
+  comments     Comment[]
+  likes        PostLike[]
+  scraps       PostScrap[]
+  reviews      CourseReview[]
+  reviewReports ReviewReport[]
 
   @@map("users")
 }
 
 model Post {
-  id        String   @id @default(cuid())
-  title     String   @db.VarChar(150)
-  content   String   @db.Text
-  authorId  String
-  author    User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  id           String       @id @default(cuid())
+  // One of the boards listed in post.controller.js (free, question, info, freshman, market, promo).
+  board        String       @default("free") @db.VarChar(20)
+  title        String       @db.VarChar(150)
+  content      String       @db.Text
+  authorId     String
+  author       User         @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  // Set when enough different students report the post; only its author still sees it.
+  hiddenAt     DateTime?
+  // Kept on the post so lists and the HOT board need no counting query.
+  likeCount    Int          @default(0)
+  commentCount Int          @default(0)
+  reports      PostReport[]
+  comments     Comment[]
+  likes        PostLike[]
+  scraps       PostScrap[]
 
   @@index([createdAt])
+  @@index([board, createdAt])
+  @@index([likeCount, createdAt])
   @@map("posts")
+}
+
+model PostReport {
+  postId    String
+  userId    String
+  createdAt DateTime @default(now())
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([postId, userId])
+  @@map("post_reports")
+}
+
+model Comment {
+  id         String    @id @default(cuid())
+  postId     String
+  authorId   String
+  // A reply points at a top-level comment; replies do not nest further.
+  parentId   String?
+  content    String    @db.VarChar(1000)
+  // Per post: 0 is the post's author (익명(글쓴이)), others are numbered in the order they first commented.
+  anonNumber Int
+  createdAt  DateTime  @default(now())
+  // A comment with replies is blanked, not removed, so the thread keeps its shape.
+  deletedAt  DateTime?
+  post       Post      @relation(fields: [postId], references: [id], onDelete: Cascade)
+  author     User      @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  parent     Comment?  @relation("Replies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies    Comment[] @relation("Replies")
+
+  @@index([postId, createdAt])
+  @@index([authorId])
+  @@map("comments")
+}
+
+model PostLike {
+  postId    String
+  userId    String
+  createdAt DateTime @default(now())
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([postId, userId])
+  @@map("post_likes")
+}
+
+model PostScrap {
+  postId    String
+  userId    String
+  createdAt DateTime @default(now())
+  post      Post     @relation(fields: [postId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([postId, userId])
+  @@index([userId, createdAt])
+  @@map("post_scraps")
+}
+
+// 강의평가: one review per student and course (as on Everytime). courseId is the catalog's subject number.
+model CourseReview {
+  id         String   @id @default(cuid())
+  courseId   String   @db.VarChar(40)
+  courseName String   @db.VarChar(120)
+  professor  String   @default("") @db.VarChar(60)
+  term       String   @db.VarChar(20)
+  rating     Int
+  content    String   @db.VarChar(2000)
+  // Optional answers from fixed choices (see review.controller.js).
+  assignment String?  @db.VarChar(10)
+  teamwork   String?  @db.VarChar(10)
+  grading    String?  @db.VarChar(10)
+  attendance String?  @db.VarChar(10)
+  exams      String?  @db.VarChar(10)
+  authorId   String
+  author     User     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+  // Hidden after reports from three different students; the author still sees it.
+  hiddenAt   DateTime?
+  reports    ReviewReport[]
+
+  @@unique([authorId, courseId])
+  @@index([courseId, createdAt])
+  @@index([createdAt])
+  @@map("course_reviews")
+}
+
+model ReviewReport {
+  reviewId  String
+  userId    String
+  createdAt DateTime     @default(now())
+  review    CourseReview @relation(fields: [reviewId], references: [id], onDelete: Cascade)
+  user      User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([reviewId, userId])
+  @@map("review_reports")
 }
 
 model user_sessions {

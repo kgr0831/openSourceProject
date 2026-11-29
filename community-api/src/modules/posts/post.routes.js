@@ -1,33 +1,21 @@
-
 const express = require("express");
 const router = express.Router();
 
-const postController = require("./post.controller");
+const requireLogin = require("../auth/require-login");
+const posts = require("./post.controller");
+const comments = require("./comment.controller");
 
-// 로그인 여부 확인
-const requireLogin = (req, res, next) => {
-  if (!req.session || !req.session.userId) {
-    return res.status(401).json({
-      message: "로그인이 필요합니다.",
-    });
-  }
+router.use(requireLogin);
 
-  next();
-};
-
-// 게시글 작성
-router.post("/", requireLogin, postController.createPost);
-
-// 전체 게시글 조회
-router.get("/", postController.getPosts);
-
-// 게시글 상세 조회
-router.get("/:id", postController.getPostById);
-
-// 게시글 수정
-router.put("/:id", requireLogin, postController.updatePost);
-
-// 게시글 삭제
-router.delete("/:id", requireLogin, postController.deletePost);
+router.get("/", posts.getPosts);
+router.post("/", posts.createPost);
+router.get("/:id", posts.getPostById);
+router.put("/:id", posts.updatePost);
+router.delete("/:id", posts.deletePost);
+router.post("/:id/report", posts.reportPost);
+router.post("/:id/like", posts.likePost);
+router.post("/:id/scrap", posts.toggleScrap);
+router.post("/:id/comments", comments.createComment);
+router.delete("/:id/comments/:commentId", comments.deleteComment);
 
 module.exports = router;

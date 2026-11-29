@@ -1,6 +1,6 @@
 import {groupCareerCourses,toggleRequiredCourse} from './career-model.mjs';
 import {createProgramStore} from './program-model.mjs';
-import {programView} from './program-ui.js';
+import {programView,programOpenResults} from './program-ui.js';
 import {hardConditions,updateHardCondition,relaxationDialog,relaxationPolicy,changesNotice,emptyGuidanceView} from './solver-ui.js';
 import {createPlannerStore} from './planner.js';
 import {calendarEvents} from './calendar-logic.mjs';
@@ -15,6 +15,10 @@ import {evaluateCourseTimes} from './course-times.mjs';
 import {courseFilterControls,selectedCourseTimes} from './course-flow-ui.js';
 import {courseFilterOptions,matchesCourseFilters} from './course-filters.mjs';
 import {courseCreditPlan,defaultCreditRanges,selectedCredits} from './course-credits.mjs';
+import {boardList,boardItems,boardOpen,postView,composeView,counter,writableBoard,boardName,TITLE_MAX,CONTENT_MAX,COMMENT_MAX} from './board-ui.js';
+import {reviewsHome,reviewResults,coursePage,reviewForm,recentTerms,defaultReviewTerm,subjectId,reviewCount,instructors,QUESTIONS,REVIEW_MIN,REVIEW_MAX} from './review-ui.js';
+import {loadGpa,saveGpa,blankCourse as gpaBlankCourse,newId,nextSemesterLabel} from './gpa.mjs';
+import {gpaView} from './gpa-ui.js';
 
 const $=id=>document.getElementById(id);
 const emptyCourseFilters=()=>({completion:[],credits:[],years:[]});
@@ -25,25 +29,28 @@ const state={
   courses:[],catalogInfo:{},catalogBusy:false,request:null,options:[],active:0,query:'',kind:'major',showAll:false,route:'start',
   courseFilters:emptyCourseFilters(),creditChoice:{mode:'auto'},creditFeedback:{},
   careerGoal:store.data.careerRecommendations?.goal||'',careerBusy:false,selectedDate:koreanToday(),selectedMinute:null,
-  programGoal:programStore.list?.goal||store.data.careerRecommendations?.goal||'',programBusy:false,programLoading:false,programMeta:null,programError:'',programUpcoming:programStore.list?.includeUpcoming||false,
+  programGoal:programStore.list?.goal||store.data.careerRecommendations?.goal||'',programBusy:false,programLoading:false,programMeta:null,programError:'',programUpcoming:programStore.list?.includeUpcoming||false,programOpen:null,programOpenQuery:'',programOpenLimit:20,
   calendarMode:'week',showCalendarClasses:true,eventOriginal:null,eventDraft:null,error:'',diagnostics:[],busy:false,controller:null,
-  hoverCourseId:null,source:'rules',aiStatus:null,aiMessage:'',noteTitle:'',noteBody:'',lastMode:'rules',resultRequest:null,interpretation:null,lmsCalendar:null,emptyGuidance:null,onboardStep:0,onboardQuery:'',onboardPicked:false,lifeSet:false
+  hoverCourseId:null,source:'rules',aiStatus:null,aiMessage:'',noteTitle:'',noteBody:'',lastMode:'rules',resultRequest:null,interpretation:null,lmsCalendar:null,emptyGuidance:null,onboardStep:0,onboardQuery:'',onboardPicked:false,lifeSet:false,
+  board:null,post:null,compose:null,comment:null,boardParam:'',afterLogin:null,boardView:'all',boardQuery:'',searchOpen:false,
+  reviews:null,course:null,reviewForm:null,reviewQuery:'',gpa:loadGpa(localStorage)
 };
 let toastTimer,pollTimer,requestVersion=0,lmsReady=false,pendingCalendar=null,calendarWidget=null;
 let courseTimeCheck=null;
 const allEvents=()=>[...calendarEvents(store.data.events),...(state.lmsCalendar?.events||[])];
 const calendarOptions=()=>({externalEvents:state.lmsCalendar?.events||[]});
-const titles={start:'캠퍼스 시간표',courses:'과목 담기',preferences:'생활 패턴',advanced:'세부 조건',results:'추천 비교',saved:'내 시간표',career:'희망진로 검색','career-list':'진로 추천 과목',programs:'비교과 프로그램',calendar:'학기 캘린더',export:'캘린더 내보내기',experience:'수강 경험',record:'나의 수강 기록',empty:'추천 결과',loading:'시간표 찾는 중',error:'연결 확인',ai:'AI에게 요청하기',login:'계정'};
-// The same four destinations appear as the desktop top bar and the mobile tab bar.
+const titles={start:'캠퍼스 시간표',courses:'과목 담기',preferences:'생활 패턴',advanced:'세부 조건',results:'추천 비교',saved:'내 시간표',career:'희망진로 검색','career-list':'진로 추천 과목',programs:'비교과 프로그램',calendar:'학기 캘린더',export:'캘린더 내보내기',experience:'수강 경험',record:'나의 수강 기록',empty:'추천 결과',loading:'시간표 찾는 중',error:'연결 확인',ai:'AI에게 요청하기',login:'계정',board:'게시판',post:'게시판',write:'글 쓰기',reviews:'강의평가',course:'강의평가','review-write':'강의평 쓰기',gpa:'학점계산기'};
+// The same five destinations appear as the desktop top bar and the mobile tab bar.
 const navGroups=[
-  ['home','홈','home',['start','saved']],
+  ['home','홈','home',['start','saved','gpa']],
   ['courses','시간표 만들기','build',['courses','preferences','advanced','results','ai','loading','empty','error']],
   ['career','진로','career',['career','career-list','programs','experience','record']],
-  ['calendar','캘린더','calendar',['calendar','export']]
+  ['calendar','캘린더','calendar',['calendar','export']],
+  ['board','게시판','board',['board','post','write','reviews','course','review-write']]
 ];
 // Destinations reached from the main navigation; on desktop they need no back bar.
-const topLevelRoutes=new Set(['start','saved','calendar','career','career-list','programs','login']);
-const tabRoutes=new Set(['start','saved','career','career-list','programs','calendar','export','experience','record']);
+const topLevelRoutes=new Set(['start','saved','calendar','career','career-list','programs','login','board','reviews']);
+const tabRoutes=new Set(['start','saved','career','career-list','programs','calendar','export','experience','record','board','reviews']);
 function navHref(key){
   if(key==='home')return store.data.semester?'saved':'start';
   if(key==='career')return state.request&&careerList()?'career-list':'career';
@@ -76,9 +83,10 @@ async function changeCatalog(scope,{quiet=false}={}){
   }catch(error){flash(error.message,true)}finally{state.catalogBusy=false;render()}
 }
 function semesterLabel(){const start=store.data.semester?.start||koreanToday();return start.slice(0,4)+'년 '+(Number(start.slice(5,7))<=6?'1':'2')+'학기'}
-function flash(text,error=false){clearTimeout(toastTimer);$('toast').textContent=text;$('toast').className='toast'+(error?' error':'');$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,5500)}
+let toastShownAt=0;
+function flash(text,error=false){toastShownAt=Date.now();clearTimeout(toastTimer);$('toast').textContent=text;$('toast').className='toast'+(error?' error':'');$('toast').hidden=false;toastTimer=setTimeout(()=>$('toast').hidden=true,5500)}
 function go(route){if(location.hash==='#'+route){state.route=route;render()}else location.hash=route}
-function back(){go(({courses:'start',preferences:'courses',advanced:'preferences',results:'preferences',career:'start','career-list':'career',programs:'start',calendar:'saved',experience:'career',record:'experience',export:'calendar',ai:'preferences',empty:'preferences',loading:'preferences',error:'preferences',login:'start'})[state.route]||'saved')}
+function back(){go(({course:'reviews','review-write':'course/'+encodeURIComponent(state.reviewForm?.id||''),gpa:store.data.semester?'saved':'start',post:'board',write:state.compose?.id?'post/'+encodeURIComponent(state.compose.id):'board',courses:'start',preferences:'courses',advanced:'preferences',results:'preferences',career:'start','career-list':'career',programs:'start',calendar:'saved',experience:'career',record:'experience',export:'calendar',ai:'preferences',empty:'preferences',loading:'preferences',error:'preferences',login:'start'})[state.route]||'saved')}
 async function api(route,body,signal){
   const r=await fetch('/api/'+route,{...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json','X-Timetable-App':'1'},body:JSON.stringify(body)}),signal:signal||AbortSignal.timeout(20000)});
   const data=await r.json();if(!r.ok)throw new Error(data.error||'잠시 뒤 다시 시도해 주세요.');return data;
@@ -96,11 +104,11 @@ const body=(content,cls='')=>'<div class="screen-body '+cls+'">'+content+'</div>
 // App bar: back, where you are, and at most one icon action. On PC it only appears inside a flow.
 function renderHeader(){
   const route=state.route,step=({courses:1,preferences:2,advanced:2,loading:3,results:3})[route];
-  const backButton=!['start','saved','career','career-list','programs','calendar'].includes(route)?button(icon('back'),'back','icon-button','aria-label="이전 화면"'):'';
+  const backButton=!['start','saved','career','career-list','programs','calendar','board','reviews'].includes(route)?button(icon('back'),'back','icon-button','aria-label="이전 화면"'):'';
   const extra=step?'<span class="step-label">'+step+' / 3</span>':
-    route==='saved'?link(icon('refresh'),state.options.length?'results':'preferences','icon-button','aria-label="추천안 다시 비교"')+link(icon('download'),'export','icon-button','aria-label="캘린더 파일 내보내기"')+button(icon('plus'),'new','icon-button','aria-label="새 시간표 만들기"')+link(icon('user'),'login','icon-button','aria-label="'+(state.user?'계정':'LMS 로그인')+'"'):
-    ['start','career','career-list','programs','calendar'].includes(route)?link(icon('user'),'login','icon-button','aria-label="'+(state.user?'계정':'LMS 로그인')+'"'):'';
-  return '<header class="mobile-header'+(step?' flow-header':'')+'">'+backButton+'<span class="page-name">'+(route==='start'?brandMark:'')+titles[route]+'</span>'+(step?flowProgress():'')+extra+'</header>';
+    route==='saved'?link(icon('refresh'),state.options.length?'results':'preferences','icon-button','aria-label="추천안 다시 비교"')+link(icon('download'),'export','icon-button','aria-label="캘린더 파일 내보내기"')+button(icon('plus'),'new','icon-button','aria-label="새 시간표 만들기"')+link(icon('calc'),'gpa','icon-button','aria-label="학점계산기"')+link(icon('user'),'login','icon-button','aria-label="'+(state.user?'계정':'LMS 로그인')+'"'):
+    ['start','career','career-list','programs','calendar','board','reviews'].includes(route)?(route==='board'&&boardOpen(state.board)?button(icon('search'),'board-search','icon-button','aria-label="글 검색" aria-expanded="'+state.searchOpen+'"'):'')+link(icon('user'),'login','icon-button','aria-label="'+(state.user?'계정':'LMS 로그인')+'"'):'';
+  return '<header class="mobile-header'+(step?' flow-header':'')+'">'+backButton+'<span class="page-name">'+(route==='start'?brandMark:'')+(route==='write'&&state.compose?.id?'글 수정':route==='post'&&state.post?.data?boardName(state.post.data.board):titles[route])+'</span>'+(step?flowProgress():'')+extra+'</header>';
 }
 const brandMark='<svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><rect width="32" height="32" rx="10.5" fill="#20c5a0"/><rect x="6.5" y="7.5" width="5.5" height="10" rx="2" fill="#06231c"/><rect x="13.25" y="12" width="5.5" height="12.5" rx="2" fill="#fff"/><rect x="20" y="7.5" width="5.5" height="6" rx="2" fill="#06231c"/><rect x="20" y="15" width="5.5" height="9.5" rx="2" fill="#06231c"/></svg>';
 // PC navigation is a slim rail: the mark, four destinations, the account.
@@ -181,7 +189,7 @@ function startView(){
   return body('<div class="start-main">'+heading(esc(termLabel(r?.term)||'시간표'))+catalogControls()+
     '<ol class="start-steps" aria-label="시간표 만들기 3단계">'+steps.map(([name,label],i)=>'<li>'+icon(name)+'<span><small>'+(i+1)+'</small>'+label+'</span></li>').join('')+'</ol>'+
     '<div class="welcome-action">'+link(icon('plus')+'<span>시간표 만들기</span>','courses','primary large')+link(icon('career')+'<span>진로로 찾기</span>','career','secondary large')+'</div>'+
-    '<nav class="shortcut-list" aria-label="바로가기">'+lmsRows()+'<a href="#programs">'+icon('award')+'<span class="row-copy"><strong>비교과 프로그램</strong><small>진로에 맞는 비교과를 찾아요</small></span>'+icon('chevron')+'</a></nav>'+
+    '<nav class="shortcut-list" aria-label="바로가기">'+lmsRows()+'<a href="#programs">'+icon('award')+'<span class="row-copy"><strong>비교과 프로그램</strong><small>진로에 맞는 비교과를 찾아요</small></span>'+icon('chevron')+'</a>'+'<a href="#reviews">'+icon('star')+'<span class="row-copy"><strong>강의평가</strong><small>수강한 학생들의 별점과 강의평</small></span>'+icon('chevron')+'</a>'+'<a href="#gpa">'+icon('calc')+'<span class="row-copy"><strong>학점계산기</strong><small>4.5 만점 평점과 취득 학점</small></span>'+icon('chevron')+'</a></nav>'+
     '<section class="start-majors"><h2>'+esc(r?.department||'')+' 전공</h2><div class="scene-list">'+(real?draft.sections.map(s=>courseRow(s.course,s.meetings)).join(''):majorPreview(4))+'</div>'+link('<span>과목 담으러 가기</span>'+icon('arrow'),'courses','quiet')+'</section></div>'+
     startWeek(draft),'start-body');
 }
@@ -797,8 +805,226 @@ function loginView(){
 }
 
 const views={start:startView,courses:coursesView,preferences:preferencesView,advanced:advancedView,results:resultsView,saved:savedView,career:careerView,'career-list':careerListView,calendar:calendarView,export:exportView,experience:experienceView,record:recordView,empty:emptyView,loading:loadingView,error:errorView,ai:aiView};
-views.programs=()=>body(careerTabs('programs')+programView({goal:state.programGoal,busy:state.programBusy,loading:state.programLoading,meta:state.programMeta,error:state.programError,list:programStore.list,includeUpcoming:state.programUpcoming,storageError:programStore.error}),'program-body');
+views.programs=()=>body(careerTabs('programs')+programView({goal:state.programGoal,busy:state.programBusy,loading:state.programLoading,meta:state.programMeta,error:state.programError,list:programStore.list,includeUpcoming:state.programUpcoming,storageError:programStore.error,open:state.programOpen,openQuery:state.programOpenQuery,openLimit:state.programOpenLimit}),'program-body');
 views.login=loginView;views.welcome=welcomeView;views.onboarding=onboardingView;
+// The board: on PC the list sits beside the open post or the form; a phone shows one of them at a time.
+const boardRoutes=['board','post','write'],reviewRoutes=['reviews','course','review-write'];
+const blankBoard=()=>({status:'idle',posts:[],more:false,busy:false,error:''});
+const blankPost=(id=null)=>({id,status:id?'loading':'idle',data:null,error:''});
+const blankComment=()=>({text:'',reply:null,busy:false,error:''});
+const draftKey='ssu-board-draft';
+// A new post's text is kept as it is typed, so leaving the form never loses it.
+function blankCompose(){let d=null;try{d=JSON.parse(localStorage.getItem(draftKey))}catch{}return {id:null,board:d?.board||writableBoard(state.boardView),title:String(d?.title||''),content:String(d?.content||''),error:'',field:'',busy:false,loaded:true}}
+function saveDraft(){const c=state.compose;if(!c.id)try{localStorage.setItem(draftKey,JSON.stringify({board:c.board,title:c.title,content:c.content}))}catch{}}
+state.board=blankBoard();state.post=blankPost();state.compose=blankCompose();state.comment=blankComment();
+function boardSide(){
+  const r=state.route;if(!boardOpen(state.board))return '';
+  return r==='post'?postView({post:state.post,comment:state.comment}):composeView({compose:state.compose,route:r});
+}
+const listOptions=()=>({board:state.board,activeId:state.route==='post'?state.post.id:null,route:state.route,view:state.boardView,query:state.boardQuery,searchOpen:state.searchOpen});
+views.board=views.post=views.write=()=>{
+  const side=boardSide(),r=state.route;
+  return body('<div class="board-layout" data-pane="'+(r==='board'?'list':r)+'"'+(side?'':' data-single')+'>'+boardList(listOptions())+(side?'<div class="board-pane">'+side+'</div>':'')+'</div>','board-body');
+};
+// Posts arriving replace only their own part, so the heading keeps focus and the form keeps what is being typed.
+function paintBoard(){
+  if(!boardRoutes.includes(state.route))return;
+  const layout=document.querySelector('.board-layout');
+  if(!layout||layout.hasAttribute('data-single')===Boolean(boardSide())){renderSoon();return}
+  layout.querySelector('.board-items').innerHTML=boardItems(listOptions());
+  if(state.route==='post'){
+    // The app bar names the post's board once the post has arrived.
+    const name=document.querySelector('.mobile-header .page-name');if(name&&state.post.data)name.textContent=boardName(state.post.data.board);
+    const pane=layout.querySelector('.board-pane'),typing=document.activeElement?.id==='comment-input';
+    pane.innerHTML=postView({post:state.post,comment:state.comment});
+    if(typing)$('comment-input')?.focus();
+    else if(document.activeElement===document.body||!document.activeElement)pane.querySelector('h1')?.focus({preventScroll:true});
+  }
+}
+async function boardApi(path,{method='GET',body}={}){
+  const r=await fetch(path,{method,headers:body?{'Content-Type':'application/json'}:{},body:body&&JSON.stringify(body),signal:AbortSignal.timeout(15000)});
+  const data=await r.json().catch(()=>({}));
+  if(!r.ok)throw Object.assign(new Error(data.message||data.error||'잠시 뒤 다시 시도해 주세요.'),{status:r.status});
+  return data;
+}
+// The board account is the school sign-in: while the school session is alive, it vouches for the board once.
+let boardSigningIn=null;
+function boardSignIn(){
+  boardSigningIn??=api('lms/board-pass',{}).then(({pass})=>boardApi('/auth/school',{method:'POST',body:{pass}})).then(()=>true,()=>false).finally(()=>setTimeout(()=>{boardSigningIn=null}));
+  return boardSigningIn;
+}
+async function boardCall(path,options){
+  try{return await boardApi(path,options)}
+  catch(error){if(error.status===401&&state.user&&await boardSignIn())return boardApi(path,options);throw error}
+}
+const failureStatus=error=>error.status===401?'signed-out':error.status===404?'unavailable':'error';
+async function loadBoard(more=false){
+  const b=state.board;if(b.busy)return;
+  b.busy=true;if(!b.posts.length&&b.status!=='ready')b.status='loading';
+  if(more)paintBoard();
+  try{
+    const params=new URLSearchParams({view:state.boardView});
+    if(state.boardQuery)params.set('q',state.boardQuery);
+    if(more&&b.posts.length)params.set('before',b.posts.at(-1).id);
+    const data=await boardCall('/posts?'+params);
+    if(b!==state.board)return;
+    b.posts=more?[...b.posts,...data.posts]:data.posts;b.more=data.more;b.status='ready';
+  }catch(error){if(b!==state.board)return;b.status=error.status===400?'ready':failureStatus(error);b.error=error.message;b.posts=[];if(error.status===400)flash(error.message,true)}
+  finally{
+    b.busy=false;if(b!==state.board)return;
+    if(state.route==='board'&&b.status==='ready'&&b.posts.length&&!more&&matchMedia('(min-width:1024px)').matches){state.quietNav=true;location.replace('#post/'+encodeURIComponent(b.posts[0].id));return}
+    paintBoard();
+  }
+}
+// Reload one post in place (after a comment, a like or a scrap) without flashing the loading state.
+async function refreshPost(id){
+  const data=(await boardCall('/posts/'+encodeURIComponent(id))).post;
+  if(state.post.id!==id)return;
+  state.post={id,status:'ready',data,error:''};
+  state.board.posts=state.board.posts.map(p=>p.id===id?{...p,likeCount:data.likeCount,commentCount:data.commentCount}:p);
+  paintBoard();
+}
+async function loadPost(id){
+  state.post=blankPost(id);
+  try{state.post={id,status:'ready',data:(await boardCall('/posts/'+encodeURIComponent(id))).post,error:''}}
+  catch(error){if(state.post.id!==id)return;state.post={id,status:error.status===404?'missing':'error',data:null,error:error.message};if(error.status===401)state.board.status='signed-out'}
+  const c=state.compose;
+  if(state.route==='write'&&c.id===id&&!c.loaded&&state.post.status==='ready'){
+    Object.assign(c,state.post.data.mine?{board:state.post.data.board,title:state.post.data.title,content:state.post.data.content,loaded:true}:{error:'내가 쓴 글만 수정할 수 있어요.',loaded:true});
+    renderSoon();return;
+  }
+  if(state.route==='post'&&state.boardParam===id)paintBoard();
+}
+function enterBoard(route){
+  if(route==='board'||state.board.status==='idle')loadBoard();
+  const id=state.boardParam;
+  if((route==='post'||route==='write'&&id)&&(state.post.id!==id||state.post.status!=='ready'))loadPost(id);
+}
+function prepareBoard(route,param){
+  state.boardParam=param;
+  if(route==='post'&&state.post.id!==param){state.post=blankPost(param);state.comment=blankComment()}
+  if(route==='write'&&param&&state.compose.id!==param){
+    const p=state.post.id===param&&state.post.status==='ready'?state.post.data:null;
+    state.compose={id:param,board:p?.board||'free',title:p?.mine?p.title:'',content:p?.mine?p.content:'',error:p&&!p.mine?'내가 쓴 글만 수정할 수 있어요.':'',field:'',busy:false,loaded:Boolean(p)};
+  }
+  if((route==='board'||route==='write'&&!param)&&state.compose.id)state.compose=blankCompose();
+}
+function setBoardView(view){
+  state.boardView=view;state.board=blankBoard();
+  const c=state.compose;if(!c.id&&!c.title&&!c.content)c.board=writableBoard(view);
+  if(state.route==='board'){render();loadBoard()}else go('board');
+}
+async function submitPost(){
+  const c=state.compose;if(c.busy)return;
+  const title=c.title.trim(),content=c.content.trim();
+  const fail=(field,message)=>{c.field=field;c.error=message;render();$('post-'+field)?.focus()};
+  if(!title)return fail('title','제목을 입력해 주세요.');
+  if(title.length>TITLE_MAX)return fail('title','제목은 '+TITLE_MAX+'자까지 쓸 수 있어요. 지금 '+title.length+'자예요.');
+  if(!content)return fail('content','내용을 입력해 주세요.');
+  if(content.length>CONTENT_MAX)return fail('content','내용은 '+CONTENT_MAX+'자까지 쓸 수 있어요. 지금 '+content.length+'자예요.');
+  c.busy=true;c.error='';c.field='';render();
+  try{
+    const {post}=await boardCall(c.id?'/posts/'+encodeURIComponent(c.id):'/posts',{method:c.id?'PUT':'POST',body:c.id?{title,content}:{board:c.board,title,content}});
+    const row={...post,content:post.content.slice(0,160)},b=state.board,editing=Boolean(c.id);
+    b.posts=editing?b.posts.map(p=>p.id===post.id?{...p,...row}:p):[row,...b.posts];
+    if(!editing)try{localStorage.removeItem(draftKey)}catch{}
+    state.compose=blankCompose();
+    if(editing)await refreshPost(post.id).catch(()=>{});else{state.post={id:post.id,status:'ready',data:post,error:''};state.comment=blankComment()}
+    go('post/'+encodeURIComponent(post.id));flash(editing?'글을 수정했어요.':'글을 올렸어요.');
+  }catch(error){c.busy=false;c.error=error.message;render();$('post-title')?.focus()}
+}
+async function submitComment(){
+  const m=state.comment,id=state.post.id;if(m.busy||!id)return;
+  const content=m.text.trim();
+  const fail=message=>{m.error=message;paintBoard();$('comment-input')?.focus()};
+  if(!content)return fail('댓글을 입력해 주세요.');
+  if(content.length>COMMENT_MAX)return fail('댓글은 '+COMMENT_MAX+'자까지 쓸 수 있어요. 지금 '+content.length+'자예요.');
+  m.busy=true;m.error='';paintBoard();
+  try{
+    await boardCall('/posts/'+encodeURIComponent(id)+'/comments',{method:'POST',body:{content,parentId:m.reply?.id||null}});
+    state.comment=blankComment();await refreshPost(id);$('comment-input')?.focus();
+  }catch(error){m.busy=false;fail(error.message)}
+}
+
+// 강의평가: courses come from this term's catalog, reviews from the board server.
+const blankCourse=(id=null)=>({id,status:id?'loading':'idle',data:null});
+state.reviews={status:'idle',recent:[],summary:{}};state.course=blankCourse();state.reviewForm=null;
+// My timetable's courses first: the saved one, otherwise the option on screen.
+function myCourses(){
+  const sections=store.data.semester?.candidate?.sections||current()?.sections||[];
+  return [...new Map(sections.map(s=>[s.courseId,state.courses.find(c=>c.id===s.courseId)]).filter(([,c])=>c)).values()];
+}
+const courseBySubject=id=>state.courses.find(c=>subjectId(c.id)===id);
+const startCourses=()=>{const mine=myCourses();return mine.length?mine:state.courses.filter(c=>c.kind==='major').slice(0,12)};
+const reviewList=()=>({query:state.reviewQuery,courses:state.courses,mine:startCourses(),mineLabel:myCourses().length?'내 시간표 과목':'이번 학기 전공',summary:state.reviews.summary});
+views.reviews=()=>body(reviewsHome({status:state.reviews.status,recent:state.reviews.recent,...reviewList()}),'reviews-body');
+views.course=()=>body(coursePage({id:state.course.id,course:courseBySubject(state.course.id),data:state.course.data,status:state.course.status,professor:state.courseProfessor}),'reviews-body course-body');
+views['review-write']=()=>body(reviewForm({id:state.reviewForm.id,course:courseBySubject(state.reviewForm.id),form:state.reviewForm,terms:recentTerms(state.request.term)}),'reviews-body');
+async function loadSummary(courses){
+  const ids=[...new Set(courses.map(c=>subjectId(c.id)))].filter(id=>!(id in state.reviews.summary)).slice(0,100);
+  if(!ids.length)return;
+  try{Object.assign(state.reviews.summary,Object.fromEntries(ids.map(id=>[id,null])),(await boardCall('/reviews/summary?courses='+ids.join(','))).courses)}catch{}
+  if(state.route==='reviews'&&$('review-results'))$('review-results').innerHTML=reviewResults(reviewList());
+}
+async function loadReviews(){
+  const r=state.reviews;if(r.status!=='ready')r.status='loading';
+  try{r.recent=(await boardCall('/reviews/recent')).reviews;r.status='ready'}
+  catch(error){r.status=failureStatus(error)}
+  if(state.route==='reviews')renderSoon();
+  if(r.status==='ready')loadSummary(startCourses());
+}
+async function loadCourse(id){
+  try{const data=await boardCall('/reviews?course='+encodeURIComponent(id));if(state.course.id===id)state.course={id,status:'ready',data}}
+  catch(error){if(state.course.id===id)state.course={id,status:failureStatus(error)==='error'?'error':'signed-out',data:null}}
+  if(state.route==='course'&&state.course.id===id)renderSoon();
+}
+function prepareReviews(route,param){
+  if(route==='course'&&state.course.id!==param){state.course=blankCourse(param);state.courseProfessor=''}
+  if(route==='review-write'&&state.reviewForm?.id!==param){
+    const course=courseBySubject(param);
+    state.reviewForm={id:param,courseName:course?.name||state.course.data?.reviews?.[0]?.courseName||'',term:defaultReviewTerm(state.request.term),professor:'',rating:0,content:'',
+      ...Object.fromEntries(QUESTIONS.map(([key])=>[key,''])),error:'',field:'',busy:false};
+  }
+}
+function enterReviews(route){
+  if(route==='reviews')loadReviews();
+  if(route==='course')loadCourse(state.course.id);
+}
+async function submitReview(form){
+  const f=state.reviewForm;if(f.busy)return;
+  const data=new FormData(form);
+  Object.assign(f,{term:data.get('term')||f.term,professor:data.get('professor')||'',rating:Number(data.get('rating'))||0,content:String(data.get('content')||''),...Object.fromEntries(QUESTIONS.map(([key])=>[key,data.get(key)||'']))});
+  const content=f.content.trim();
+  const fail=(field,message)=>{f.field=field;f.error=message;render();(field==='rating'?document.querySelector('.star-option input'):field==='answers'?document.querySelector('#review-form fieldset.board-pick input:not(:checked)'):$('review-content'))?.focus()};
+  if(!f.rating)return fail('rating','별점을 골라 주세요.');
+  if(instructors(courseBySubject(f.id)).length&&!f.professor)return fail('answers','교수를 골라 주세요.');
+  const missing=QUESTIONS.find(([key])=>!f[key]);
+  if(missing)return fail('answers',missing[1]+'을(를) 골라 주세요.');
+  if(content.replace(/\s/g,'').length<REVIEW_MIN)return fail('content','총평을 공백을 빼고 '+REVIEW_MIN+'자 이상 써 주세요.');
+  if(content.length>REVIEW_MAX)return fail('content','강의평은 '+REVIEW_MAX+'자까지 쓸 수 있어요.');
+  const course=courseBySubject(f.id),name=course?.name||f.courseName;
+  if(!name)return fail('content','과목 정보를 찾지 못했어요. 과목 목록에서 다시 골라 주세요.');
+  f.busy=true;f.error='';f.field='';render();
+  try{
+    await boardCall('/reviews',{method:'POST',body:{courseId:f.id,courseName:name,professor:f.professor,term:f.term,rating:f.rating,content,...Object.fromEntries(QUESTIONS.map(([key])=>[key,f[key]||undefined]))}});
+    const id=f.id;state.reviewForm=null;state.course=blankCourse(id);delete state.reviews.summary[id];state.reviews.status='idle';
+    go('course/'+encodeURIComponent(id));flash('강의평을 올렸어요.');
+  }catch(error){f.busy=false;f.error=error.message;render()}
+}
+
+// 학점계산기: kept in this browser only.
+function gpaSave(){if(!saveGpa(localStorage,state.gpa))flash('브라우저에 저장하지 못했어요.',true)}
+const gpaActive=()=>state.gpa.semesters.find(s=>s.id===state.gpa.active)||state.gpa.semesters[0];
+views.gpa=()=>body(gpaView({data:state.gpa,canImport:Boolean(store.data.semester?.candidate||current())}),'gpa-body');
+// Bring in the timetable's courses: credits and major/general from the catalog, grades left for the student.
+function importTimetable(){
+  const semester=gpaActive(),have=new Set(semester.courses.map(c=>c.name.trim()).filter(Boolean));
+  const sections=store.data.semester?.candidate?.sections||current()?.sections||[];
+  const added=[...new Map(sections.map(s=>[s.courseId,s])).values()].filter(s=>!have.has(s.name)).map(s=>({...gpaBlankCourse(),name:s.name,credits:[0.5,1,2,3,4].includes(s.credits)?s.credits:3,major:s.kind==='major'}));
+  semester.courses=[...semester.courses.filter(c=>c.name.trim()||c.grade),...added];
+  if(!semester.courses.length)semester.courses=[gpaBlankCourse()];
+  gpaSave();render();flash(added.length?added.length+'과목을 불러왔어요.':'이미 모두 들어 있어요.');
+}
 function render(motion='none'){
   const sameRoute=$('content')?.dataset.route===state.route,focused=document.activeElement;
   const scroller=()=>document.querySelector('.workspace-panel')||document.querySelector('.screen-body');
@@ -818,6 +1044,7 @@ function render(motion='none'){
   syncCourseCompatibility();
   if($('lms-slot')){$('lms-slot').append(lmsHost);lmsHost.hidden=false}
   if($('semester-calendar'))mountSemesterCalendar();
+  document.querySelector('.board-views .view-chip[aria-pressed="true"]')?.scrollIntoView({block:'nearest',inline:'nearest'});
   layoutTimetables();layoutTabs(sameRoute?previousTabs:new Map());markBlocks(sameRoute&&motion!=='page');
   if(state.route==='welcome'&&!sameRoute)revealLanding();
   if(sameRoute)document.querySelectorAll('main details').forEach((el,i)=>el.open=!!openDetails[i]);
@@ -828,7 +1055,7 @@ function render(motion='none'){
   else if(motion==='list')animateElements(document.querySelectorAll('#course-list > .course-card'),{distance:6,duration:240,stagger:25});
 }
 // Depth decides the direction: deeper screens push in from the right, going back pops, sibling tabs fade through.
-const routeDepth={welcome:0,onboarding:1,start:0,saved:0,career:0,'career-list':0,programs:0,calendar:0,login:1,export:1,experience:1,record:2,courses:1,preferences:2,advanced:3,ai:3,loading:4,results:5,empty:5,error:5};
+const routeDepth={board:0,post:1,write:2,reviews:0,course:1,'review-write':2,gpa:1,welcome:0,onboarding:1,start:0,saved:0,career:0,'career-list':0,programs:0,calendar:0,login:1,export:1,experience:1,record:2,courses:1,preferences:2,advanced:3,ai:3,loading:4,results:5,empty:5,error:5};
 function navigationKind(from,to){
   if(!from||from===to)return null;
   if(from==='onboarding'||from==='welcome'&&to!=='onboarding')return 'fade';
@@ -840,23 +1067,37 @@ function revealLanding(){
   if(window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
   document.querySelectorAll('.landing-visual .class-block').forEach((el,i)=>{el.style.animationDelay=(160+i*70)+'ms';el.classList.add('drop-in')});
 }
+// Data that arrives while a screen change is animating is drawn once the animation ends; redrawing the page mid-way drops it.
+let activeTransition=null;
+const renderSoon=()=>activeTransition?activeTransition.finished.finally(()=>render()):render();
 function viewTransition(kind,update){
+  // A quiet change (no animation of its own) waits for a running one instead of cutting it off.
+  if(!kind&&activeTransition){activeTransition.finished.finally(update);return}
   if(!kind||!document.startViewTransition||window.matchMedia('(prefers-reduced-motion: reduce)').matches){update();return}
   const root=document.documentElement;root.dataset.nav=kind;
-  document.startViewTransition(update).finished.finally(()=>{if(root.dataset.nav===kind)delete root.dataset.nav});
+  // A transition started while another runs skips the older one; that is expected, not an error.
+  const transition=document.startViewTransition(update);transition.ready.catch(()=>{});activeTransition=transition;
+  transition.finished.finally(()=>{if(root.dataset.nav===kind)delete root.dataset.nav;if(activeTransition===transition)activeTransition=null});
 }
 function routeChanged(){
-  const route=location.hash.slice(1),next=views[route]?route:store.data.semester?'saved':onboarded()?'start':'welcome';
+  const [route,raw='']=location.hash.slice(1).split('/'),next=views[route]?route:store.data.semester?'saved':onboarded()?'start':'welcome';
+  let param='';try{param=decodeURIComponent(raw)}catch{}
   if(state.busy&&next!=='loading'){state.controller?.abort();state.busy=false;requestVersion++}
   if($('event-dialog').open){closeDialog();closeEventEditor()}
   clearTimeout(pollTimer);
+  if(Date.now()-toastShownAt>800)$('toast').hidden=true;
   const previous=$('content')?.dataset.route;state.route=next;
   if(next==='onboarding'&&previous!=='onboarding'){state.onboardStep=0;state.onboardQuery='';let saved=null;try{saved=localStorage.getItem(scopeStorageKey)}catch{}state.onboardPicked=Boolean(saved)}
   if(route==='event'){go('calendar');return}
   if(next==='loading'&&!state.busy){go('preferences');return}
-  viewTransition(navigationKind(previous,next),()=>{
+  if(boardRoutes.includes(next)){if(next==='post'&&!param){go('board');return}prepareBoard(next,param)}
+  if(reviewRoutes.includes(next)){if(next!=='reviews'&&!/^[\w-]{1,40}$/.test(param)){go('reviews');return}prepareReviews(next,param)}
+  const kind=state.quietNav?null:navigationKind(previous,next);state.quietNav=false;
+  viewTransition(kind,()=>{
     window.scrollTo(0,0);render('page');document.querySelector('h1')?.focus({preventScroll:true});
     if(next==='ai')checkConnection();
+    if(boardRoutes.includes(next))enterBoard(next);
+    if(reviewRoutes.includes(next))enterReviews(next);
     if(next==='programs'){
       if(!state.programGoal)state.programGoal=state.careerGoal;
       refreshProgramMeta();
@@ -866,8 +1107,8 @@ function routeChanged(){
 async function refreshProgramMeta(){
   if(state.programLoading)return;
   state.programLoading=true;state.programError='';if(state.route==='programs')render();
-  try{state.programMeta=await api('programs/meta')}
-  catch(error){state.programMeta=null;state.programError=error.message}
+  try{state.programMeta=await api('programs/meta');state.programOpen=state.programMeta.ready?await api('programs/open').catch(()=>null):null}
+  catch(error){state.programMeta=null;state.programOpen=null;state.programError=error.message}
   finally{state.programLoading=false;if(state.route==='programs')render()}
 }
 setInterval(()=>{if(state.route==='programs'&&!state.programBusy)refreshProgramMeta()},60000);
@@ -908,6 +1149,7 @@ function plannerDialogContent(titleId,title,closeAction,content,actions=''){
     (actions?'<div class="planner-dialog-actions">'+actions+'</div>':'')+'</div>';
 }
 function dialog(content,{planner=false}={}){
+  $('toast').hidden=true;
   const modal=$('dialog');delete modal.dataset.lmsAccount;modal.classList.toggle('planner-dialog',planner);
   modal.innerHTML=content;if(!modal.open)modal.showModal();
 }
@@ -932,7 +1174,7 @@ function showSection(courseId){
     (s.instructor?'<p>담당 교수: '+esc(s.instructor)+'</p>':'')+(s.target?'<p>수강대상: '+esc(s.target)+'</p>':'')+
     (s.notes?'<p>수강유의사항: '+esc(s.notes)+'</p>':'')+(s.lectureType?'<p>'+esc(s.lectureType)+'</p>':'')+
     '<small>'+esc(s.courseNumber?'제공된 강좌 자료입니다. 수강대상·개설 변경·여석은 학교에서 확인해 주세요.':'예시 시간표의 수업 정보입니다.')+'</small></div>';
-  const actions=button('이 분반 대신 다른 분반 찾기','alternative','secondary','data-id="'+esc(s.id)+'"')+
+  const actions=button(icon('star')+'<span>강의평 보기</span>','course-reviews','secondary','data-id="'+esc(subjectId(courseId))+'"')+button('이 분반 대신 다른 분반 찾기','alternative','secondary','data-id="'+esc(s.id)+'"')+
     (saved?button('날짜별 일정 보기','section-calendar','primary','data-id="'+esc(courseId)+'"'):button('확인','close-dialog'));
   if(saved)dialog(plannerDialogContent('dialog-title','수업 상세','close-dialog',
     '<p class="planner-event-name">'+esc(s.name)+'</p>'+content,actions),{planner:true});
@@ -1095,6 +1337,48 @@ async function act(action,el){
     case 'retry':if(!state.request)await init();else await recommend(state.lastMode);break;
     case 'confirm':confirmSemester();break;
     case 'close-dialog':closeDialog();break;
+    case 'board-login':state.afterLogin=location.hash.slice(1)||'board';go('login');break;
+    case 'board-view':setBoardView(el.dataset.value);break;
+    case 'board-search':state.searchOpen=!state.searchOpen;render();if(state.searchOpen)$('board-q')?.focus();break;
+    case 'board-search-clear':state.boardQuery='';state.searchOpen=false;state.board=blankBoard();render();loadBoard();break;
+    case 'post-like':dialog('<div class="dialog-heading"><h2 id="dialog-title">이 글에 공감할까요?</h2></div><p>공감은 취소할 수 없어요.</p><div class="dialog-actions">'+button('취소','close-dialog','secondary')+button('공감','post-like-confirm','primary')+'</div>');break;
+    case 'post-like-confirm':{el.disabled=true;try{await boardCall('/posts/'+encodeURIComponent(state.post.id)+'/like',{method:'POST',body:{}});closeDialog();await refreshPost(state.post.id);flash('공감했어요.')}catch(error){closeDialog();flash(error.message,true)}break}
+    case 'post-scrap':{const result=await boardCall('/posts/'+encodeURIComponent(state.post.id)+'/scrap',{method:'POST',body:{}});await refreshPost(state.post.id);flash(result.scrapped?'스크랩했어요.':'스크랩을 취소했어요.');break}
+    case 'comment-reply':state.comment.reply={id:el.dataset.id,author:el.dataset.author};state.comment.error='';paintBoard();$('comment-input')?.focus();break;
+    case 'comment-reply-cancel':state.comment.reply=null;paintBoard();$('comment-input')?.focus();break;
+    case 'comment-delete':state.pendingComment=el.dataset.id;dialog('<div class="dialog-heading"><h2 id="dialog-title">이 댓글을 삭제할까요?</h2></div><div class="dialog-actions">'+button('취소','close-dialog','secondary')+button('삭제','comment-delete-confirm','danger-fill')+'</div>');break;
+    case 'comment-delete-confirm':{el.disabled=true;try{await boardCall('/posts/'+encodeURIComponent(state.post.id)+'/comments/'+encodeURIComponent(state.pendingComment),{method:'DELETE'});closeDialog();await refreshPost(state.post.id);flash('댓글을 삭제했어요.')}catch(error){closeDialog();flash(error.message,true)}break}
+    case 'course-reviews':closeDialog();go('course/'+encodeURIComponent(el.dataset.id));break;
+    case 'course-professor':state.courseProfessor=el.dataset.value;render();break;
+    case 'course-retry':state.course=blankCourse(state.course.id);render();loadCourse(state.course.id);break;
+    case 'review-report':state.pendingReview=el.dataset.id;dialog('<div class="dialog-heading"><h2 id="dialog-title">이 강의평을 신고할까요?</h2></div><p>신고한 사람은 알려지지 않아요. 서로 다른 학생 세 명이 신고하면 가려져요.</p><div class="dialog-actions">'+button('취소','close-dialog','secondary')+button('신고','review-report-confirm','danger-fill')+'</div>');break;
+    case 'review-report-confirm':{el.disabled=true;try{const result=await boardCall('/reviews/'+encodeURIComponent(state.pendingReview)+'/report',{method:'POST',body:{}});closeDialog();if(result.hidden){delete state.reviews.summary[state.course.id];await loadCourse(state.course.id)}flash(result.hidden?'신고했어요. 강의평이 가려졌어요.':'신고했어요.')}catch(error){closeDialog();flash(error.message,true)}break}
+    case 'review-delete':state.pendingReview=el.dataset.id;dialog('<div class="dialog-heading"><h2 id="dialog-title">이 강의평을 삭제할까요?</h2></div><div class="dialog-actions">'+button('취소','close-dialog','secondary')+button('삭제','review-delete-confirm','danger-fill')+'</div>');break;
+    case 'review-delete-confirm':{el.disabled=true;try{await boardCall('/reviews/'+encodeURIComponent(state.pendingReview),{method:'DELETE'});closeDialog();delete state.reviews.summary[state.course.id];await loadCourse(state.course.id);flash('강의평을 삭제했어요.')}catch(error){closeDialog();flash(error.message,true)}break}
+    case 'gpa-term':state.gpa.active=el.dataset.value;gpaSave();render();break;
+    case 'gpa-add-term':{const last=state.gpa.semesters.at(-1),semester={id:newId(),label:nextSemesterLabel(last?.label),courses:[gpaBlankCourse()]};state.gpa.semesters.push(semester);state.gpa.active=semester.id;gpaSave();render();break}
+    case 'gpa-remove-term':dialog('<div class="dialog-heading"><h2 id="dialog-title">'+esc(gpaActive().label)+'을 삭제할까요?</h2></div><div class="dialog-actions">'+button('취소','close-dialog','secondary')+button('삭제','gpa-remove-term-confirm','danger-fill')+'</div>');break;
+    case 'gpa-remove-term-confirm':{const gone=gpaActive().id;state.gpa.semesters=state.gpa.semesters.filter(t=>t.id!==gone);state.gpa.active=state.gpa.semesters[0].id;gpaSave();closeDialog();render();break}
+    case 'gpa-add':gpaActive().courses.push(gpaBlankCourse());gpaSave();render();document.querySelector('.gpa-row:last-child input')?.focus();break;
+    case 'gpa-remove':{const semester=gpaActive(),id=el.closest('.gpa-row')?.dataset.id;semester.courses=semester.courses.filter(c=>c.id!==id);if(!semester.courses.length)semester.courses=[gpaBlankCourse()];gpaSave();render();break}
+    case 'gpa-import':importTimetable();break;
+    case 'board-more':await loadBoard(true);break;
+    case 'board-retry':await loadBoard();break;
+    case 'post-retry':await loadPost(state.boardParam);break;
+    case 'post-delete':el.closest('details')?.removeAttribute('open');
+      dialog('<div class="dialog-heading"><h2 id="dialog-title">이 글을 삭제할까요?</h2></div><p>삭제한 글은 되돌릴 수 없어요.</p><div class="dialog-actions">'+button('취소','close-dialog','secondary')+button('삭제','post-delete-confirm','danger-fill')+'</div>');break;
+    case 'post-report':el.closest('details')?.removeAttribute('open');
+      dialog('<div class="dialog-heading"><h2 id="dialog-title">이 글을 신고할까요?</h2></div><p>신고한 사람은 알려지지 않아요. 서로 다른 학생 세 명이 신고하면 글이 가려져요.</p><div class="dialog-actions">'+button('취소','close-dialog','secondary')+button('신고','post-report-confirm','danger-fill')+'</div>');break;
+    case 'post-delete-confirm':case 'post-report-confirm':{
+      const id=state.post.id,remove=action==='post-delete-confirm';el.disabled=true;
+      try{
+        const result=await boardCall('/posts/'+encodeURIComponent(id)+(remove?'':'/report'),{method:remove?'DELETE':'POST',body:remove?undefined:{}});
+        closeDialog();
+        if(remove||result.hidden){state.board.posts=state.board.posts.filter(p=>p.id!==id);state.post=blankPost();go('board')}
+        flash(remove?'글을 삭제했어요.':result.hidden?'신고했어요. 글이 가려졌어요.':'신고했어요.');
+      }catch(error){closeDialog();flash(error.message,true)}
+      break;
+    }
     case 'close-event':closeEventEditor();break;
     case 'section':showSection(el.dataset.id);break;
     case 'section-calendar':{const events=store.data.events.filter(e=>e.courseId===el.dataset.id),upcoming=events.find(e=>e.date>=koreanToday())||events[0];if(upcoming)state.selectedDate=upcoming.date;closeDialog();go('calendar');break}
@@ -1120,6 +1404,7 @@ async function act(action,el){
     }
     case 'program-from-career':state.programGoal=state.careerGoal||store.data.careerRecommendations?.goal||'';go('programs');break;
     case 'program-refresh':await refreshProgramMeta();break;
+    case 'program-open-more':state.programOpenLimit+=20;$('program-open-results').innerHTML=programOpenResults({open:state.programOpen,query:state.programOpenQuery,limit:state.programOpenLimit});break;
     case 'program-clear':try{programStore.clear();render()}catch{flash('저장된 비교과 추천을 지우지 못했어요.',true)}break;
     case 'program-evaluate':{
       if(state.programBusy||state.programLoading||!state.programMeta?.ready)break;
@@ -1158,6 +1443,11 @@ async function act(action,el){
     case 'cancel-login':await api('cancel',{});await checkConnection();break;
   }
 }
+let reviewSearchTimer;
+document.addEventListener('keydown',e=>{if(e.target.id==='comment-input'&&e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();submitComment()}});
+// A post's menu closes on a click elsewhere or Escape, like any menu.
+document.addEventListener('click',e=>{for(const menu of document.querySelectorAll('.post-menu[open]'))if(!menu.contains(e.target))menu.open=false});
+document.addEventListener('keydown',e=>{const menu=e.key==='Escape'&&document.querySelector('.post-menu[open]');if(menu){menu.open=false;menu.querySelector('summary').focus()}});
 document.addEventListener('click',e=>{const el=e.target.closest('[data-action]');if(!el||el.disabled)return;act(el.dataset.action,el).catch(error=>flash(error.message,true))});
 $('dialog').addEventListener('cancel',()=>{pendingCalendar=null});
 $('event-dialog').addEventListener('cancel',event=>{event.preventDefault();closeEventEditor()});
@@ -1176,15 +1466,41 @@ document.addEventListener('input',e=>{
     r.credits[el.dataset.credit][el.dataset.bound]=el.valueAsNumber;
     syncCreditPlan();updateCreditFeedback();
   }
+  if(el.id==='post-title'||el.id==='post-content'){
+    const c=state.compose,key=el.id==='post-title'?'title':'content';c[key]=el.value;
+    if(c.field===key){c.field='';c.error='';el.removeAttribute('aria-invalid');$('post-error').textContent=''}
+    $(el.id+'-count').textContent=counter(el.value.length,key==='title'?TITLE_MAX:CONTENT_MAX);
+    if(!c.id)try{localStorage.setItem(draftKey,JSON.stringify({title:c.title,content:c.content}))}catch{}
+  }
+  if(el.id==='comment-input'){state.comment.text=el.value;if(state.comment.error){state.comment.error='';el.removeAttribute('aria-invalid');$('comment-error').textContent=''}}
+  if(el.id==='review-q'){state.reviewQuery=el.value;$('review-results').innerHTML=reviewResults(reviewList());clearTimeout(reviewSearchTimer);reviewSearchTimer=setTimeout(()=>{const q=el.value.trim();if(q)loadSummary(state.courses.filter(c=>c.name.includes(q)).slice(0,40))},350)}
+  if(el.id==='review-content'&&state.reviewForm){state.reviewForm.content=el.value;$('review-content-count').textContent=reviewCount(el.value)}
+  if(el.dataset.gpa==='name'){const c=gpaActive().courses.find(c=>c.id===el.closest('.gpa-row')?.dataset.id);if(c){c.name=el.value.slice(0,60);gpaSave()}}
+  if(el.dataset.gpaTerm==='label'){gpaActive().label=el.value.slice(0,20);gpaSave()}
   if(el.id==='note-title')state.noteTitle=el.value;
   if(el.id==='career-goal')state.careerGoal=el.value;
   if(el.id==='program-goal')state.programGoal=el.value;
+  if(el.id==='program-open-search'){state.programOpenQuery=el.value;state.programOpenLimit=20;$('program-open-results').innerHTML=programOpenResults({open:state.programOpen,query:el.value,limit:20})}
   if(el.id==='note-body')state.noteBody=el.value;
   if(el.id==='ai-note')r.note=el.value;
   if(el.form?.id==='event-form')readEventDraft(el.form);
 });
 document.addEventListener('change',e=>{
   const el=e.target,r=state.request;if(!r)return;
+  if(el.form?.id==='post-form'&&el.name==='board'){state.compose.board=el.value;saveDraft();return}
+  if(el.form?.id==='review-form'&&state.reviewForm){
+    const f=state.reviewForm;
+    if(el.name==='rating'){f.rating=Number(el.value);document.querySelectorAll('.star-option .star').forEach((star,i)=>star.classList.toggle('on',i<f.rating))}
+    else if(el.name)f[el.name]=el.value;
+    if(f.field&&(f.field!=='answers'||QUESTIONS.every(([key])=>f[key]))&&(f.field!=='rating'||f.rating)){f.field='';f.error='';el.closest('form').querySelectorAll('[aria-invalid]').forEach(x=>x.removeAttribute('aria-invalid'));$('review-error').textContent=''}
+    return;
+  }
+  if(el.dataset.gpa&&el.dataset.gpa!=='name'){
+    const c=gpaActive().courses.find(c=>c.id===el.closest('.gpa-row')?.dataset.id);
+    if(c){c[el.dataset.gpa]=el.dataset.gpa==='major'?el.checked:el.dataset.gpa==='credits'?Number(el.value):el.value;gpaSave();render()}
+    return;
+  }
+  if(el.dataset.gpaTerm==='label'){render();return}
   if(el.id==='program-upcoming'){state.programUpcoming=el.checked;return}
   if(el.id==='catalog-term'||el.id==='catalog-department'){changeCatalog({term:$('catalog-term').value,department:$('catalog-department').value});return}
   updateHardCondition(r,el);
@@ -1234,7 +1550,11 @@ document.addEventListener('submit',e=>{
       if(preview.revision!==store.data.revision)throw new Error('다른 변경이 저장되었어요. 미리보기를 다시 확인해 주세요.');
       submitCalendar({...preview.command,decisions},done,true);
     }catch(error){$('calendar-preview-error').textContent=error.message}
-  }else if(e.target.id==='event-form')saveEvent();else if(e.target.id==='record-form')act('save-record',e.target);
+  }else if(e.target.id==='post-form')submitPost();
+  else if(e.target.id==='comment-form')submitComment();
+  else if(e.target.id==='review-form')submitReview(e.target);
+  else if(e.target.id==='board-search'){const q=$('board-q').value.trim();if(q.length<2){flash('검색어를 두 글자 이상 입력해 주세요.',true);return}state.boardQuery=q;state.board=blankBoard();render();loadBoard()}
+  else if(e.target.id==='event-form')saveEvent();else if(e.target.id==='record-form')act('save-record',e.target);
 });
 window.addEventListener('hashchange',()=>{if(state.request)routeChanged()});
 // Pointing at or focusing a course previews its time on the week before it is picked.
@@ -1289,7 +1609,14 @@ async function init(){
     syncCreditPlan();
     routeChanged();if(store.readError)flash(store.readError,true);
     if(!lmsReady){lmsReady=true;setupLms({
-      setLmsAccount(user){if((state.user?.key||null)===(user?.key||null))return;state.user=user;render()},
+      setLmsAccount(user){
+        if((state.user?.key||null)===(user?.key||null))return;state.user=user;
+        if(user&&state.route==='login'&&state.afterLogin){const to=state.afterLogin;state.afterLogin=null;go(to);return}
+        render();
+      },
+      // A fresh school sign-in also signs in to the board, so it keeps working after the school session ends.
+      signedIn(){boardSignIn().then(ok=>{if(!ok)return;if(boardRoutes.includes(state.route)){state.board=blankBoard();enterBoard(state.route)}if(reviewRoutes.includes(state.route)){state.reviews.status='idle';enterReviews(state.route)}})},
+      signedOut(){boardApi('/auth/logout',{method:'POST'}).catch(()=>{});state.board=blankBoard();state.post=blankPost();if(boardRoutes.includes(state.route))render()},
       setLmsCalendar(value){
         if(state.lmsCalendar===value)return;
         state.lmsCalendar=value;

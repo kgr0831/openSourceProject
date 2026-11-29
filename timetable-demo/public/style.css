@@ -89,7 +89,7 @@ main[data-route="empty"] .screen-body > .card{max-block-size:14rem;overflow-y:au
 .action-footer > p{margin-inline-end:auto;color:var(--ink-3);font-size:.8125rem}
 .action-footer > p:empty{display:none}
 
-.bottom-nav{flex:none;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));padding:2px max(8px,env(safe-area-inset-right)) max(2px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));background:var(--bg);border-block-start:1px solid var(--line);view-transition-name:app-nav}
+.bottom-nav{flex:none;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:2px max(8px,env(safe-area-inset-right)) max(2px,env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));background:var(--bg);border-block-start:1px solid var(--line);view-transition-name:app-nav}
 .bottom-nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-block-size:54px;color:var(--ink-3);font-size:.75rem;font-weight:500;text-decoration:none}
 .bottom-nav a .icon{inline-size:24px;block-size:24px}
 .bottom-nav a[aria-current]{color:var(--brand-strong);font-weight:700}
@@ -825,3 +825,282 @@ html[data-nav="fade"]::view-transition-new(root){animation:210ms cubic-bezier(0,
 @media (max-width:899px){.onboard-preview[data-step="1"]{display:none}}
 @media (min-width:1024px){.auth-body{align-items:stretch}}
 .class-block.is-fit{z-index:0;background:color-mix(in srgb,var(--block) 40%,var(--bg));outline:1.5px dashed var(--block-ink);outline-offset:-1.5px}
+
+/* ── Board: an anonymous list, a post, a form. On PC the list sits beside the post or the form. ── */
+.board-body{padding:0;gap:0}
+.board-layout{display:flex;flex-direction:column;min-block-size:100%}
+.board-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px var(--page-pad) 6px}
+.board-head h1,.board-head h2{font-size:1.5rem;letter-spacing:-.03em}
+.board-head :focus{outline:none}
+.post-list{list-style:none;padding:0}
+.post-row{display:grid;gap:3px;padding:14px var(--page-pad);border-block-end:1px solid var(--line);color:inherit;text-decoration:none;transition:background-color var(--t-state)}
+.post-row strong{overflow:hidden;font-size:.9375rem;font-weight:700;text-overflow:ellipsis;white-space:nowrap}
+.post-preview{display:-webkit-box;overflow:hidden;color:var(--ink-2);font-size:.875rem;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.post-row[aria-current]{background:var(--brand-soft)}
+.post-row:focus-visible{outline-offset:-2px}
+@media (hover:hover){.post-row:hover:not([aria-current]){background:#f7f9f8}}
+.post-meta{display:flex;flex-wrap:wrap;align-items:center;color:var(--ink-3);font-size:.75rem}
+.post-meta > * + *::before{content:"";display:inline-block;inline-size:1px;block-size:9px;margin-inline:8px;background:var(--line-2);vertical-align:-1px}
+.post-hidden{color:var(--warn)}
+.board-more{align-self:center;margin:12px auto 24px}
+.board-status{padding:24px var(--page-pad);color:var(--ink-3)}
+.board-state{display:grid;justify-items:center;gap:10px;padding:64px 32px;text-align:center}
+.board-state h2{font-size:1.125rem}
+.board-state p{max-inline-size:32ch;color:var(--ink-3);font-size:.875rem}
+.board-state .button{margin-block-start:6px}
+.board-art{display:grid;place-items:center;inline-size:64px;block-size:64px;border-radius:22px;background:var(--brand-soft);color:var(--brand-strong)}
+.board-art .icon{inline-size:30px;block-size:30px}
+.board-fab{position:fixed;z-index:5;inset-inline-end:16px;inset-block-end:calc(72px + env(safe-area-inset-bottom));box-shadow:var(--shadow-float)}
+.board-pane{padding:8px var(--page-pad) 40px}
+.post-detail{display:grid;gap:14px}
+.post-author{display:flex;align-items:center;gap:10px}
+.post-avatar{display:grid;flex:none;place-items:center;inline-size:40px;block-size:40px;border-radius:50%;background:var(--fill);color:var(--ink-3)}
+.post-who{display:grid;flex:1;min-inline-size:0}
+.post-who strong{font-size:.875rem}
+.post-detail h1{font-size:1.25rem;line-height:1.4;letter-spacing:-.02em}
+.post-detail h1:focus{outline:none}
+.post-content{color:var(--ink-2);font-size:.9375rem;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere}
+.post-notice{padding:10px 14px;border-radius:var(--radius-m);background:var(--warn-soft);color:var(--warn);font-size:.875rem}
+.post-menu{position:relative}
+.post-menu > summary{display:grid;place-items:center;inline-size:44px;block-size:44px;list-style:none;cursor:pointer}
+.post-menu > summary::-webkit-details-marker{display:none}
+.post-menu .menu{position:absolute;z-index:10;inset-inline-end:0;inset-block-start:calc(100% + 4px);display:grid;min-inline-size:148px;padding:6px;border-radius:var(--radius-m);background:var(--bg);box-shadow:var(--shadow-float)}
+.menu-item{display:flex;align-items:center;gap:10px;min-block-size:44px;padding:0 12px;border:0;border-radius:var(--radius-s);background:none;color:var(--ink);font-weight:500;text-align:start;text-decoration:none;cursor:pointer}
+.menu-item.danger{color:var(--danger)}
+@media (hover:hover){.menu-item:hover{background:var(--fill)}}
+.compose{display:grid;gap:6px;max-inline-size:720px}
+.compose-title{margin-block-end:8px;font-size:1.5rem;letter-spacing:-.03em}
+.compose-title:focus{outline:none}
+.compose textarea{min-block-size:240px;resize:none}
+.char-count:empty{min-block-size:0}
+.char-count{min-block-size:1.2em;color:var(--ink-3);font-size:.75rem;text-align:end}
+.compose .form-error:empty{display:none}
+.compose-note{color:var(--ink-3);font-size:.8125rem;text-wrap:pretty}
+.compose-actions{display:flex;justify-content:flex-end;gap:8px;margin-block-start:10px}
+.compose-actions .button{min-inline-size:120px}
+.button.danger-fill{border-color:var(--danger);background:var(--danger);color:#fff}
+.dialog-actions{display:flex;justify-content:flex-end;gap:8px;margin-block-start:20px}
+#dialog > p{margin-block-start:8px;color:var(--ink-3)}
+@media (max-width:899px){
+  .board-head h1,.board-head h2,.compose-title{position:absolute;inline-size:1px;block-size:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .board-head{padding:0}
+  .board-head a.button{display:none}
+}
+@media (min-width:900px){.board-fab{display:none}}
+@media (max-width:1023px){
+  .board-layout[data-pane="list"] .board-pane,.board-layout:is([data-pane="post"],[data-pane="write"]):not([data-single]) .board-list{display:none}
+  .board-pane{padding-block-start:12px}
+}
+@media (min-width:1024px){
+  .board-body{overflow:hidden}
+  .board-layout{display:grid;grid-template-columns:minmax(340px,440px) minmax(0,1fr);block-size:100%}
+  .board-layout[data-single]{grid-template-columns:minmax(0,1fr)}
+  .board-list{min-block-size:0;overflow-y:auto;border-inline-end:1px solid var(--line)}
+  .board-layout[data-single] .board-list{border:0}
+  /* the form is already beside the list */
+  .board-layout[data-pane="list"]:not([data-single]) .board-head a.button{display:none}
+  .board-head{padding-block-start:28px}
+  .board-pane{min-block-size:0;overflow-y:auto;padding:28px 48px 56px}
+  .board-pane > *{max-inline-size:760px}
+  .post-detail h1{font-size:1.5rem}
+}
+
+/* ── Programs open now: the school's list without AI ── */
+.program-open{display:grid;gap:12px;max-inline-size:760px}
+.program-open-head{display:flex;align-items:baseline;gap:8px}
+.program-open-head h2{font-size:1.125rem}
+.program-open-head span{color:var(--ink-3);font-size:.875rem}
+.program-open-list{list-style:none;padding:0;border-block-start:1px solid var(--line)}
+.program-open-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;min-block-size:60px;padding:12px 0;border-block-end:1px solid var(--line);color:inherit;text-decoration:none}
+.program-open-row strong{grid-column:1;font-size:.9375rem}
+.program-open-row > .post-meta{grid-column:1}
+.program-deadline{display:flex;grid-column:2;grid-row:1 / span 2;align-items:center;gap:6px;align-self:center;color:var(--brand-strong);font-size:.8125rem;font-weight:600;white-space:nowrap}
+.program-deadline .icon{inline-size:16px;block-size:16px;color:var(--ink-3)}
+.program-open-search{display:flex;align-items:center;gap:8px;padding-inline-start:14px;border-radius:999px;background:var(--fill);color:var(--ink-3)}
+.program-open-search input{flex:1;border:0;background:transparent}
+.program-open-search input::placeholder{color:var(--ink-3)}
+@media (hover:hover){.program-open-row:hover{background:var(--fill)}}
+/* critique fixes: the board on PC needs no app bar (the list pane names it), a message sits above the floating button,
+   a phone sheet gets full-width answers, and a post reads at a comfortable measure */
+@media (min-width:1024px){
+  main:is([data-route="post"],[data-route="write"]) .mobile-header{display:none}
+  .post-content{max-inline-size:64ch}
+  .compose textarea{min-block-size:max(240px,calc(100dvh - 380px))}
+  .board-layout[data-single] .board-items{display:grid;place-items:center;min-block-size:calc(100dvh - 120px)}
+}
+@media (max-width:899px){
+  body:has(.board-fab) .toast{inset-block-end:calc(72px + 64px + env(safe-area-inset-bottom))}
+  .board-items{padding-block-end:88px}
+  #dialog .dialog-actions .button{flex:1;min-block-size:52px}
+  .compose-actions .button{flex:1}
+}
+
+/* ── Board v2: boards, counts, comments (Everytime's shape in this app's look) ── */
+.board-tabs{max-inline-size:360px;margin:12px var(--page-pad) 0}
+.board-search input::-webkit-search-cancel-button{display:none}
+.board-head-actions{display:flex;align-items:center;gap:4px}
+.board-filters{display:grid;gap:8px;padding:4px 0 8px}
+.board-views{display:flex;gap:6px;padding:2px 36px 2px var(--page-pad);overflow-x:auto;scrollbar-width:none;mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent)}
+.course-professors{padding-inline:0}
+.board-views::-webkit-scrollbar{display:none}
+.view-chip{flex:none;min-block-size:36px;padding:0 14px;border:0;border-radius:999px;background:var(--fill);color:var(--ink-2);font-size:.875rem;font-weight:600;white-space:nowrap;cursor:pointer;transition:background-color var(--t-state),color var(--t-state)}
+.view-chip[aria-pressed="true"]{background:var(--ink);color:#fff}
+.view-gap{flex:none;inline-size:1px;margin-inline:4px;background:var(--line)}
+.board-search{display:flex;align-items:center;gap:6px;margin-inline:var(--page-pad)}
+.board-search input{flex:1}
+.post-foot{display:flex;align-items:center;gap:10px}
+.post-foot .post-meta{flex:1;min-inline-size:0}
+.post-counts{display:flex;align-items:center;gap:10px;font-size:.75rem;font-weight:600}
+.post-counts > span{display:inline-flex;align-items:center;gap:3px}
+.post-counts .icon{inline-size:14px;block-size:14px}
+.count-like{color:#c5221f}
+.count-comment{color:var(--brand-strong)}
+.post-board{justify-self:start;min-block-size:32px;padding:0 12px;border:0;border-radius:999px;background:var(--fill);color:var(--ink-2);font-size:.8125rem;font-weight:600;cursor:pointer}
+.post-actions{display:flex;flex-wrap:wrap;gap:8px;margin-block-start:4px}
+.post-action{display:inline-flex;align-items:center;gap:6px;min-block-size:40px;padding:0 14px;border:0;border-radius:999px;background:var(--fill);color:var(--ink-2);font-size:.875rem;font-weight:700;cursor:pointer}
+.post-action .icon{inline-size:18px;block-size:18px}
+.post-action.like{background:var(--danger-soft);color:#c5221f}
+.post-action.like:disabled,span.post-action{cursor:default}
+.post-action.like[aria-pressed="true"] .icon,.post-action.scrap[aria-pressed="true"] .icon{fill:currentColor}
+.post-action.scrap[aria-pressed="true"]{background:var(--brand-soft);color:var(--brand-strong)}
+.comments{margin-block-start:20px;border-block-start:8px solid var(--fill)}
+.comments-title{padding:14px 0 4px;font-size:.9375rem}
+.comment-list{list-style:none;padding:0}
+.comment{display:grid;gap:4px;padding:12px 0;border-block-end:1px solid var(--line)}
+.comment.reply{margin-block:6px;margin-inline-start:24px;padding-inline:14px;border:0;border-radius:var(--radius-m);background:#f7f9f8}
+.comment-head{display:flex;align-items:center;gap:8px}
+.comment-head strong{flex:1;font-size:.875rem}
+.comment-head strong.writer{color:var(--brand-strong)}
+.comment-actions{display:flex;gap:2px}
+.comment-action{min-block-size:32px;min-inline-size:44px;padding:0 8px;border:0;border-radius:var(--radius-s);background:none;color:var(--ink-3);font-size:.8125rem;font-weight:600;cursor:pointer}
+@media (hover:hover){.comment-action:hover,.post-board:hover{background:var(--fill-2)}}
+.comment-text{color:var(--ink-2);font-size:.875rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.comment time{color:var(--ink-3);font-size:.75rem}
+.comment-removed{color:var(--ink-3);font-size:.875rem}
+.comment-form{position:sticky;inset-block-end:0;display:grid;gap:6px;margin-inline:calc(-1 * var(--page-pad));padding:10px var(--page-pad) max(10px,env(safe-area-inset-bottom));background:var(--bg);border-block-start:1px solid var(--line)}
+.comment-row{display:flex;align-items:flex-end;gap:8px}
+.comment-row textarea{flex:1;min-block-size:44px;max-block-size:120px;padding-block:11px;resize:none;field-sizing:content}
+.comment-send{flex:none;block-size:44px;border:0;background:var(--brand);color:var(--on-brand)}
+.comment-reply-to{display:flex;align-items:center;justify-content:space-between;color:var(--brand-strong);font-size:.8125rem;font-weight:600}
+.comment-reply-to .icon-button{inline-size:32px;min-inline-size:32px;block-size:32px}
+.comment-form .form-error:empty{display:none}
+.board-pick{display:grid;gap:8px;margin:0 0 6px;padding:0;border:0}
+.board-pick legend{margin-block-end:8px;font-size:.875rem;font-weight:600}
+.chip-row{display:flex;flex-wrap:wrap;gap:6px}
+.chip-radio{position:relative;display:inline-flex}
+.chip-radio input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.chip-radio span{display:inline-flex;align-items:center;min-block-size:36px;padding:0 14px;border-radius:999px;background:var(--fill);color:var(--ink-2);font-size:.875rem;font-weight:600}
+.chip-radio input:checked + span{background:var(--ink);color:#fff}
+.chip-radio input:focus-visible + span{outline:2px solid var(--focus);outline-offset:2px}
+
+/* ── 강의평가 ── */
+.reviews-body{gap:16px}
+.reviews-body .board-tabs{margin-inline:0}
+.reviews-body .board-head{padding-inline:0}
+.reviews-layout{display:grid;gap:24px}
+.section-title{margin-block-end:8px;font-size:1rem}
+.review-find{display:grid;gap:8px;align-content:start}
+.review-courses,.review-list{list-style:none;padding:0}
+.review-course{display:flex;align-items:center;gap:10px;min-block-size:60px;padding:10px 0;border-block-end:1px solid var(--line);color:inherit;text-decoration:none}
+.review-course > .icon{flex:none;color:var(--ink-3)}
+.review-course-copy{display:grid;flex:1;min-inline-size:0;gap:2px}
+.review-course-copy strong{overflow:hidden;font-size:.9375rem;text-overflow:ellipsis;white-space:nowrap}
+.rating-badge{display:inline-flex;flex:none;align-items:center;gap:3px;color:var(--ink);font-size:.875rem;font-weight:700}
+.rating-badge .icon{inline-size:16px;block-size:16px;color:#c98200;fill:currentColor}
+.rating-badge small{color:var(--ink-3);font-weight:500}
+.stars{display:inline-flex;gap:1px;color:var(--line-2)}
+.stars .icon{inline-size:20px;block-size:20px}
+.stars.small .icon{inline-size:14px;block-size:14px}
+.star.on{color:#c98200}
+.star.on .icon,.star.half .icon{fill:currentColor}
+.star.half{color:#c98200;opacity:.6}
+.review{display:grid;gap:6px;padding:14px 0;border-block-end:1px solid var(--line)}
+.review-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.review-head .post-meta{flex:1}
+.review-text{color:var(--ink-2);font-size:.875rem;white-space:pre-wrap;overflow-wrap:anywhere}
+.review-course-link{display:inline-flex;align-items:center;justify-self:start;min-block-size:32px;color:var(--ink);font-weight:700;text-decoration:none}
+.course-head{display:grid;gap:4px}
+.course-head h1{font-size:1.5rem;letter-spacing:-.03em}
+.course-head h1:focus{outline:none}
+.course-summary{display:grid;gap:10px;padding-block:4px 14px;border-block-end:1px solid var(--line)}
+.answer-line{gap:4px 0}
+.answer-line small{color:var(--ink-3);font-size:.75rem}
+.review-rating{display:inline-flex;align-items:center;gap:4px}
+.review-rating b{font-size:.8125rem}
+.course-average{display:flex;align-items:center;gap:12px}
+.course-average strong{font-size:2.25rem;line-height:1;letter-spacing:-.03em}
+.course-average > span{display:grid;gap:2px}
+.course-average small{color:var(--ink-3);font-size:.75rem}
+.answer-chips{display:flex;flex-wrap:wrap;gap:6px}
+.answer-chip{display:inline-flex;align-items:baseline;gap:5px;padding:6px 10px;border-radius:10px;background:var(--bg);font-size:.8125rem;font-weight:700}
+.answer-chip small{color:var(--ink-3);font-size:.75rem;font-weight:500}
+.course-title{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px}
+.review-form-course{color:var(--ink-2);font-weight:600}
+.star-pick{margin:4px 0;padding:0;border:0}
+.star-pick legend{margin-block-end:6px;font-size:.875rem;font-weight:600}
+.star-row{display:flex;gap:4px}
+.star-option{position:relative;display:grid;place-items:center;inline-size:48px;block-size:48px;color:var(--line-2);cursor:pointer}
+.star-option input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.star-option .icon{inline-size:36px;block-size:36px}
+.star-option .star.on{color:#c98200}
+.star-option input:focus-visible + .star{border-radius:8px;outline:2px solid var(--focus);outline-offset:2px}
+.star-pick[aria-invalid="true"] legend{color:var(--danger)}
+
+/* ── 학점계산기 ── */
+.gpa-page{display:grid;gap:16px;max-inline-size:760px}
+.gpa-page .board-head{padding:0}
+.gpa-tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:16px 8px;border-radius:var(--radius-l);background:var(--fill)}
+.gpa-tile{display:grid;align-content:start;justify-items:center;gap:2px}
+.gpa-tile span{color:var(--ink-3);font-size:.75rem;font-weight:600}
+.gpa-tile strong{font-size:1.5rem;letter-spacing:-.02em}
+.gpa-tile strong.accent{color:var(--brand-strong)}
+.gpa-tile small{color:var(--ink-3);font-size:.75rem}
+.gpa-terms{display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none}
+.gpa-term{display:grid;justify-items:center;min-block-size:48px;padding:4px 14px;line-height:1.25}
+.gpa-term small{color:inherit;font-size:.75rem;font-weight:500}
+.gpa-sheet{display:grid;gap:8px}
+.gpa-sheet-head{display:flex;align-items:center;gap:8px}
+.gpa-sheet-head input.gpa-label{flex:1;min-block-size:40px;min-inline-size:0;padding-inline:0;border:0;background:none;font-size:1.0625rem;font-weight:700}
+.gpa-rows{list-style:none;padding:0}
+.gpa-row{display:grid;grid-template-columns:minmax(0,1fr) 76px 112px 64px 44px;align-items:center;gap:6px;padding:8px 0;border-block-end:1px solid var(--line)}
+.gpa-row select{min-block-size:44px;padding-inline:12px 30px}
+.gpa-row input:not([type="checkbox"]){min-block-size:44px;padding-inline:14px}
+.gpa-head{padding-block:0 4px;border:0;color:var(--ink-3);font-size:.75rem;font-weight:600}
+.gpa-major{display:inline-flex;align-items:center;gap:4px;min-block-size:44px;font-size:.8125rem;font-weight:600}
+.gpa-major input{inline-size:20px;block-size:20px;accent-color:var(--brand-strong)}
+.gpa-tools{display:flex;flex-wrap:wrap;gap:8px;margin-block-start:4px}
+@media (max-width:420px){
+  .gpa-row{grid-template-columns:76px 112px minmax(0,1fr) 44px;grid-template-areas:"name name name name" "credits grade major remove"}
+  .gpa-head{display:none}
+  .gpa-name{grid-area:name}
+  .gpa-row > label:nth-child(2){grid-area:credits}
+  .gpa-row > label:nth-child(3){grid-area:grade}
+  .gpa-major{grid-area:major}
+  .gpa-row > .icon-button{grid-area:remove}
+}
+@media (max-width:899px){
+  .board-tabs{margin-block-start:8px}
+  /* on a phone the app bar carries search; the pane head only names the page for screen readers */
+  .board-head-actions{display:none}
+  .board-list > .board-head{padding:0}
+}
+@media (min-width:1024px){
+  .reviews-layout{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:40px;align-items:start}
+  .course-body > *{max-inline-size:760px}
+  .comment-form{position:static;margin-inline:0;padding-inline:0}
+}
+/* round-2 critique: chips wrap on wide screens with my lists on their own line; the comment box sits at the bottom of short posts;
+   on phones the board name is already the app bar title; repeated page names step back on PC */
+@media (min-width:900px){
+  .board-views{flex-wrap:wrap;padding-inline-end:var(--page-pad);overflow:visible;mask-image:none}
+  .view-gap{flex-basis:100%;block-size:0;margin:0}
+  main:is([data-route="gpa"],[data-route="review-write"],[data-route="course"]) .mobile-header .page-name{visibility:hidden}
+}
+@media (max-width:899px){
+  .board-layout[data-pane="post"] .board-pane{display:flex;flex:1;flex-direction:column}
+  .board-layout[data-pane="post"] .comment-form{margin-block-start:auto}
+  .post-board{display:none}
+  .comments{margin-inline:calc(-1 * var(--page-pad));padding-inline:var(--page-pad)}
+  .program-body{padding-block-end:96px}
+}
+@media (min-width:1024px){.compose textarea{min-block-size:max(200px,calc(100dvh - 470px))}}

@@ -37,7 +37,16 @@ const iconPaths={
   logout:'<path d="M10 4.5H7.5a2.5 2.5 0 0 0-2.5 2.5v10a2.5 2.5 0 0 0 2.5 2.5H10M15 8l4 4-4 4M9.5 12H19"/>',
   refresh:'<path d="M19.5 12a7.5 7.5 0 1 1-2.4-5.5M19.5 4.5v4.3h-4.3"/>',
   award:'<circle cx="12" cy="9.5" r="5.5"/><path d="m8.8 14-1.3 6 4.5-2.5 4.5 2.5-1.3-6"/>',
-  walk:'<circle cx="13" cy="5" r="1.8"/><path d="m9 21 2.5-6-2-2.5L11 8l3 2.5 3 1M11.5 15l3 2.5V21M9.5 10.5 8 13"/>'
+  walk:'<circle cx="13" cy="5" r="1.8"/><path d="m9 21 2.5-6-2-2.5L11 8l3 2.5 3 1M11.5 15l3 2.5V21M9.5 10.5 8 13"/>',
+  board:'<rect x="4.5" y="4" width="15" height="16" rx="4"/><path d="M8.5 9h7M8.5 12.5h7M8.5 16h4"/>',
+  more:'<path d="M12 6v.01M12 12v.01M12 18v.01" stroke-width="3.2"/>',
+  trash:'<path d="M5 7h14M10 4.5h4M7 7l.8 11.2A2 2 0 0 0 9.8 20h4.4a2 2 0 0 0 2-1.8L17 7"/>',
+  flag:'<path d="M6 20.5V4.5M6 5h10.5l-2 3.8 2 3.7H6"/>',
+  external:'<path d="M13.5 4.5h6v6M19.5 4.5 11 13M17 14v3.5a2 2 0 0 1-2 2H6.5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2H10"/>',
+  thumb:'<path d="M7.5 10.5v9h-3v-9zM7.5 10.5l3.6-6.3a1.6 1.6 0 0 1 2.9 1.2L13.3 9h5.1a2 2 0 0 1 2 2.4l-1.3 6.5a2 2 0 0 1-2 1.6H7.5"/>',
+  send:'<path d="M5 12h13M13 6.5 18.5 12 13 17.5"/>',
+  star:'<path d="m12 3.8 2.5 5.1 5.6.8-4 4 .9 5.6-5-2.7-5 2.7.9-5.6-4-4 5.6-.8z"/>',
+  calc:'<rect x="5" y="3.5" width="14" height="17" rx="3.5"/><path d="M8.5 7.5h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01"/>'
 };
 export const icon=name=>`<svg class="icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${iconPaths[name]}</svg>`;
 export const button=(label,action,variant='primary',attrs='')=>`<button type="button" class="button ${variant}" data-action="${action}" ${attrs}>${label}</button>`;

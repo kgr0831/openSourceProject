@@ -2,7 +2,7 @@ import {evaluateCareer} from './career.mjs';
 import {createProgramSource,prepareProgramData} from './program-data.mjs';
 import {evaluatePrograms} from './programs.mjs';
 import http from 'node:http';
-import {createHash,randomBytes} from 'node:crypto';
+import {createHash,createHmac,randomBytes} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -30,6 +30,8 @@ files['/ui.js']=['ui.js','text/javascript; charset=utf-8'];
 files['/career-model.mjs']=['career-model.mjs','text/javascript; charset=utf-8'];
 files['/program-model.mjs']=['program-model.mjs','text/javascript; charset=utf-8'];
 files['/program-ui.js']=['program-ui.js','text/javascript; charset=utf-8'];
+files['/board-ui.js']=['board-ui.js','text/javascript; charset=utf-8'];
+for(const module of ['review-ui.js','gpa-ui.js','gpa.mjs'])files['/'+module]=[module,'text/javascript; charset=utf-8'];
 files['/solver-ui.js']=['solver-ui.js','text/javascript; charset=utf-8'];
 for(const module of ['timetable-warning-ui.js','travel-warnings.mjs','campus-walking-routes.mjs',
   'course-credits.mjs','course-filters.mjs','course-times.mjs','course-flow-ui.js','relaxation-options.mjs']){
@@ -41,11 +43,17 @@ files['/calendar-view.js']=['calendar-view.js','text/javascript; charset=utf-8']
 files['/calendar.css']=['calendar.css','text/css; charset=utf-8'];
 files['/lms.css']=['lms.css','text/css; charset=utf-8'];
 files['/walking-route-times.mjs']=['walking-route-times.mjs','text/javascript; charset=utf-8'];
+// The board (community-api) trusts the school sign-in through a one-minute pass naming the hashed LMS account.
+export function boardPass(accountKey,secret,time=Date.now()){
+  const expiry=String(Math.floor(time/1000)+60);
+  return `${accountKey}.${expiry}.${createHmac('sha256',secret).update(`board-pass\0${accountKey}.${expiry}`).digest('base64url')}`;
+}
 const calendarAssets=new Map([
   ['calendar.js','all/global.js'], ['theme.js','themes/monarch/global.js'], ['ko.js','locales/ko/global.js'],
   ['skeleton.css','skeleton.css'], ['theme.css','themes/monarch/theme.css'], ['palette.css','themes/monarch/palettes/blue.css']
 ]);
 export function createTimetableServer({port=4317,bridge=new CodexBridge(),scheduler=liveScheduler,programSource=createProgramSource(),programNow=()=>new Date(),lmsSessions=process.env.LMS_SESSIONS==='1',now=()=>Date.now(),
+  boardSecret=process.env.BOARD_PASS_SECRET||'',communityApi=process.env.COMMUNITY_API_URL||'',
   createLms=async()=>{const {LmsCalendarService,hostedSession}=await import('./lms-service.mjs');return new LmsCalendarService(lmsSessions?{windowLogin:false,createSession:hostedSession}:{})}}={}) {
 const {defaultRequest,getCourses,catalogInfo,generateCandidates,validateRequest,validateAiResult,outputSchema,applyIntent,intentSchema}=scheduler;
 let recommendationBusy=false,lmsPromise=null,lms=null;
@@ -94,6 +102,14 @@ const server=http.createServer(async(req,res)=>{
   const controller=new AbortController();
   res.once('close',()=>{if(!res.writableEnded)controller.abort()});
   try {
+    // On a developer's PC the board API runs beside this server; the hosted site routes it in nginx instead.
+    if(communityApi&&/^\/(?:posts|auth|reviews)(?:\/|$)/.test(url.pathname)){
+      const chunks=[];for await(const chunk of req)chunks.push(chunk);
+      const upstream=await fetch(communityApi+url.pathname+url.search,{method:req.method,headers:{'Content-Type':req.headers['content-type']||'application/json',Cookie:req.headers.cookie||''},body:chunks.length?Buffer.concat(chunks):undefined,signal:controller.signal});
+      const headers={'Content-Type':upstream.headers.get('content-type')||'application/json; charset=utf-8','Cache-Control':'no-store'},cookies=upstream.headers.getSetCookie();
+      if(cookies.length)headers['Set-Cookie']=cookies;
+      res.writeHead(upstream.status,headers);return res.end(Buffer.from(await upstream.arrayBuffer()));
+    }
     if(req.method==='GET' && files[url.pathname]){const [file,type]=files[url.pathname];return reply(res,200,await readFile(path.join(root,'public',file)),type)}
     if(req.method==='GET' && url.pathname.startsWith('/vendor/fullcalendar/')){
       const file=calendarAssets.get(url.pathname.slice('/vendor/fullcalendar/'.length));
@@ -109,6 +125,12 @@ const server=http.createServer(async(req,res)=>{
     }
     if(req.method==='GET' && url.pathname==='/api/health')return reply(res,200,{app:'timetable-demo',version:'0.1.0',pid:process.pid});
     if(req.method==='GET' && url.pathname==='/api/programs/meta')return reply(res,200,prepareProgramData(await programSource.load(),programNow()).meta);
+    // Open programs without AI, soonest deadline first: what the hosted site can show on its own.
+    if(req.method==='GET' && url.pathname==='/api/programs/open'){
+      const data=prepareProgramData(await programSource.load(),programNow());
+      return reply(res,200,{ready:data.meta.ready,programs:data.programs.filter(p=>p.status==='open').sort((a,b)=>String(a.applicationEndDate).localeCompare(String(b.applicationEndDate))).slice(0,200)
+        .map(({id,title,department,category,applicationEndDate,sourceUrl})=>({id,title,department,category,applicationEndDate,sourceUrl}))});
+    }
     if(req.method==='GET' && url.pathname==='/api/meta'){
       const scope={term:url.searchParams.get('term')??defaultRequest.term,department:url.searchParams.get('department')??defaultRequest.department};
       const selected=getCourses(scope);
@@ -130,6 +152,12 @@ const server=http.createServer(async(req,res)=>{
         throw new Error('과목 자료를 다시 불러와 주세요.');
       }
       return reply(res,200,checkCourseCompatibility(getCourses,body));
+    }
+    if(url.pathname==='/api/lms/board-pass'){
+      if(!boardSecret)return reply(res,404,{error:'게시판은 웹 버전에서 열려요.'});
+      const app=lmsSessions?seatOf(req)?.app:lms,account=app?.state.connection==='connected'?app.state.accountKey:null;
+      if(!account)return reply(res,401,{error:'숭실대 계정으로 먼저 로그인해 주세요.'});
+      return reply(res,200,{pass:boardPass(account,boardSecret,now())});
     }
     if(url.pathname.startsWith('/api/lms/')){
       const actions={'/api/lms/connect':app=>app.connect(),'/api/lms/confirm-login':app=>app.confirmLogin(),
