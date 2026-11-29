@@ -10,3 +10,6 @@
 *.bat text eol=crlf
 *.vbs text eol=crlf
 *.ps1 text eol=crlf
+# macOS launchers and shell scripts must keep LF line endings.
+*.command text eol=lf
+*.sh text eol=lf

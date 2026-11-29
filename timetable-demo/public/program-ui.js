@@ -3,16 +3,16 @@ import {visibleProgramRecommendations,programEvidenceLabels,koreanProgramDate} f
 
 // Open programs straight from the school's list, no AI: soonest deadline first, filtered by what is typed.
 const deadline=date=>/^\d{4}-\d{2}-\d{2}$/.test(date||'')?date.slice(5,7)+'/'+date.slice(8)+' 마감':'마감일 원문 확인';
-export function programOpenResults({open,query='',limit=20}){
-  const q=query.trim().toLowerCase(),found=(open?.programs||[]).filter(p=>!q||[p.title,p.department,p.category].join(' ').toLowerCase().includes(q));
-  if(!found.length)return '<p class="program-status">찾는 프로그램이 없어요.</p>';
+export function programOpenResults({open,limit=20}){
+  const found=open?.programs||[];
+  if(!found.length)return '<p class="program-status">'+(open?.query?'"'+esc(open.query)+'"에 맞는 모집 중 프로그램이 없어요.':'지금 모집 중인 프로그램이 없어요.')+'</p>';
   return '<ul class="program-open-list">'+found.slice(0,limit).map(p=>'<li><a class="program-open-row" href="'+esc(p.sourceUrl)+'" target="_blank" rel="noopener noreferrer"><strong>'+esc(p.title)+'</strong><span class="post-meta">'+[p.department,p.category].filter(Boolean).map(t=>'<span>'+esc(t)+'</span>').join('')+'</span><span class="program-deadline">'+deadline(p.applicationEndDate)+icon('external')+'</span></a></li>').join('')+'</ul>'+
     (found.length>limit?button('더 보기 ('+(found.length-limit)+')','program-open-more','quiet'):'');
 }
 export function programOpenList(options){
-  if(!options.open?.ready||!options.open.programs.length)return '';
-  return '<section class="program-open" aria-labelledby="program-open-title"><div class="program-open-head"><h2 id="program-open-title">지금 모집 중</h2><span>'+options.open.programs.length+'건</span></div>'+
-    (options.open.programs.length>=8?'<label class="program-open-search">'+icon('search')+'<span class="sr-only">모집 중인 비교과 찾기</span><input id="program-open-search" type="search" autocomplete="off" placeholder="제목·부서로 찾기" value="'+esc(options.query||'')+'"></label>':'')+
+  if(!options.open?.ready||!options.open.programs.length&&!options.open.query)return '';
+  return '<section class="program-open" aria-labelledby="program-open-title"><div class="program-open-head"><h2 id="program-open-title">'+(options.open.query?'"'+esc(options.open.query)+'" 관련 모집 중':'지금 모집 중')+'</h2><span>'+options.open.programs.length+'건</span></div>'+
+    '<label class="program-open-search">'+icon('search')+'<span class="sr-only">희망 진로나 관심 분야로 찾기</span><input id="program-open-search" type="search" autocomplete="off" placeholder="희망 진로나 관심 분야 (예: 데이터 분석)" value="'+esc(options.query||'')+'"></label>'+
     '<div id="program-open-results">'+programOpenResults(options)+'</div></section>';
 }
 

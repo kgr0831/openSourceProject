@@ -1,12 +1,12 @@
 // A career list is reference data, never a solver constraint by itself.
 export function validateCareerList(value){
-  if(!value||typeof value.goal!=='string'||!value.goal.trim()||value.goal.length>400||!['course-name-ai','course-evidence-ai'].includes(value.source)||typeof value.notice!=='string'||value.notice.length>600||typeof value.model!=='string'||value.model.length>200||!Array.isArray(value.evaluations)||value.evaluations.length>2500)throw new Error('저장된 진로 추천 목록을 확인해 주세요.');
+  if(!value||typeof value.goal!=='string'||!value.goal.trim()||value.goal.length>400||!['course-name-ai','course-evidence-ai','course-evidence-keywords'].includes(value.source)||typeof value.notice!=='string'||value.notice.length>600||typeof value.model!=='string'||value.model.length>200||!Array.isArray(value.evaluations)||value.evaluations.length>2500)throw new Error('저장된 진로 추천 목록을 확인해 주세요.');
   const seen=new Set();
   for(const e of value.evaluations){
     if(!e||typeof e.courseId!=='string'||!e.courseId||e.courseId.length>160||seen.has(e.courseId)||!['high','medium','uncertain'].includes(e.relevance)||typeof e.reason!=='string'||!e.reason.trim()||e.reason.length>400)throw new Error('진로 추천 과목 정보를 확인해 주세요.');
     seen.add(e.courseId);
   }
-  if(value.source==='course-evidence-ai'){
+  if(value.source!=='course-name-ai'){
     if(typeof value.careerDataVersion!=='string'||value.careerDataVersion.length>100||!Array.isArray(value.courses)||value.courses.length>80||value.courses.length!==seen.size)throw new Error('진로 추천 근거를 확인해 주세요.');
     const ids=new Set();
     for(const c of value.courses){
@@ -23,7 +23,7 @@ export function matchCareerOfferings(record,courses){
     ('available' in s?s.available:!s.unavailableReason)));
 }
 export function groupCareerCourses(list,courses,{selectable=false}={}){
-  const groups={major:[],general:[]},v2=list?.source==='course-evidence-ai',known=new Map((v2?list.courses:courses).map(c=>[c.id,c]));
+  const groups={major:[],general:[]},v2=Array.isArray(list?.courses),known=new Map((v2?list.courses:courses).map(c=>[c.id,c]));
   for(const e of list?.evaluations||[]){
     const c=known.get(e.courseId);
     if(!c||e.relevance==='uncertain')continue;

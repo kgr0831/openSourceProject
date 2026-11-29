@@ -1,0 +1,48 @@
+# The macOS version is two .command launchers; this proves they start the apps on a real Mac.
+name: Mac launchers
+
+on:
+  pull_request:
+    paths:
+      - '*.command'
+      - 'timetable-demo/**'
+      - 'lms-parser/**'
+      - '.github/workflows/mac-launchers.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  start:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Launchers are executable with LF endings
+        run: |
+          for f in *.command; do
+            test -x "$f" || { echo "not executable: $f"; exit 1; }
+            if grep -q $'\r' "$f"; then echo "CRLF in $f"; exit 1; fi
+          done
+      - name: 시간표 데모 starts (dependencies, OR-Tools on first run, server)
+        env:
+          CAMPUS_SMOKE: '1'
+        run: bash "시간표 데모 시작.command"
+      - name: Second start reuses what is installed
+        env:
+          CAMPUS_SMOKE: '1'
+        run: bash "시간표 데모 시작.command"
+      - name: LMS 모아 starts
+        env:
+          CAMPUS_SMOKE: '1'
+        run: bash "LMS 모아 시작.command"
+      - name: Unit tests on macOS
+        working-directory: timetable-demo
+        run: npm test

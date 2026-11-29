@@ -32,7 +32,9 @@ async function parserReady() {
   return await run(['--input-type=module', '-e', "await import('./index.mjs'); await import('playwright');"], parser, 'ignore') === 0;
 }
 
+// npm sits beside node on Windows and under ../lib on macOS and Linux (nodejs.org installer, Homebrew, nvm).
 const candidates = [process.env.npm_execpath, path.join(path.dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js'),
+  path.join(path.dirname(process.execPath), '../lib/node_modules/npm/bin/npm-cli.js'),
   path.join(process.env.ProgramFiles || 'C:/Program Files', 'nodejs/node_modules/npm/bin/npm-cli.js')];
 const npm = candidates.find(candidate => candidate?.endsWith('.js') && existsSync(candidate));
 for (const {name, directory, ready} of [

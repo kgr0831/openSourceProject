@@ -59,7 +59,7 @@ function navHref(key){
 function termLabel(term){const m=/^(\d{4})-(.+?)(?:학기)?$/.exec(term||'');return m?m[1]+'년 '+m[2]+'학기':term||''}
 function current(){return state.options[state.active]}
 const scopeStorageKey='ssu-timetable-catalog-scope';
-function careerList(request=state.request){const list=store.data.careerRecommendations;return list&&list.term===request.term&&list.department===request.department&&list.catalogVersion===request.catalogVersion&&(list.source!=='course-evidence-ai'||list.careerDataVersion===state.catalogInfo.careerDataVersion)?list:null}
+function careerList(request=state.request){const list=store.data.careerRecommendations;return list&&list.term===request.term&&list.department===request.department&&list.catalogVersion===request.catalogVersion&&(list.source==='course-name-ai'||list.careerDataVersion===state.catalogInfo.careerDataVersion)?list:null}
 function catalogControls(){
   const info=state.catalogInfo;if(!info.terms?.length)return '';
   const disabled=state.catalogBusy||state.careerBusy?'disabled':'';
@@ -607,7 +607,7 @@ function careerView(){
   return body(careerTabs('career-list')+'<div class="panel-head">'+heading('어떤 일을 하고 싶나요?')+catalogControls()+'</div>'+
     '<label class="sr-only" for="career-goal">희망 진로</label><textarea id="career-goal" maxlength="400" rows="3" placeholder="예: 컴퓨터비전 개발자가 되고 싶어요">'+esc(state.careerGoal)+'</textarea>'+
     '<div class="inline-actions">'+button(icon('search')+'<span>'+(state.careerBusy?'관련 과목을 찾는 중…':'관련 과목 찾기')+'</span>','career-evaluate','primary',state.careerBusy?'disabled':'')+link('저장된 추천 과목 보기','career-list','quiet')+'</div>'+
-    '<p class="field-note">진로와 공개된 과목 정보만 AI에 전달해요. 수강 자격은 학교에서 확인해 주세요.</p>'+
+    (state.aiStatus?.connected?'<p class="field-note">진로와 공개된 과목 정보만 AI에 전달해요. 수강 자격은 학교에서 확인해 주세요.</p>':'')+
     '<div class="panel-links">'+link(icon('award')+'<span>같은 진로로 비교과 찾기</span>'+icon('chevron'),'programs','row','data-action="program-from-career"')+link(icon('book')+'<span>수강 경험</span>'+icon('chevron'),'experience','row')+link(icon('chat')+'<span>AI 연결 설정</span>'+icon('chevron'),'ai','row')+'</div>','narrow');
 }
 function careerListView(){
@@ -1096,6 +1096,7 @@ function routeChanged(){
   viewTransition(kind,()=>{
     window.scrollTo(0,0);render('page');document.querySelector('h1')?.focus({preventScroll:true});
     if(next==='ai')checkConnection();
+    if(next==='career')checkConnection().then(()=>{if(state.route==='career')renderSoon()});
     if(boardRoutes.includes(next))enterBoard(next);
     if(reviewRoutes.includes(next))enterReviews(next);
     if(next==='programs'){
@@ -1104,10 +1105,19 @@ function routeChanged(){
     }
   });
 }
+let programSearchTimer,programSearchSeq=0;
+async function searchOpenPrograms(query){
+  const seq=++programSearchSeq;
+  try{const data=await api('programs/open'+(query.trim()?'?q='+encodeURIComponent(query.trim()):''));if(seq!==programSearchSeq)return;state.programOpen=data}catch{return}
+  if(!$('program-open-results'))return;
+  $('program-open-results').innerHTML=programOpenResults({open:state.programOpen,limit:state.programOpenLimit});
+  const head=document.querySelector('.program-open-head');
+  if(head)head.innerHTML='<h2 id="program-open-title">'+(state.programOpen.query?'"'+esc(state.programOpen.query)+'" 관련 모집 중':'지금 모집 중')+'</h2><span>'+state.programOpen.programs.length+'건</span>';
+}
 async function refreshProgramMeta(){
   if(state.programLoading)return;
   state.programLoading=true;state.programError='';if(state.route==='programs')render();
-  try{state.programMeta=await api('programs/meta');state.programOpen=state.programMeta.ready?await api('programs/open').catch(()=>null):null}
+  try{state.programMeta=await api('programs/meta');state.programOpen=state.programMeta.ready?await api('programs/open'+(state.programOpenQuery.trim()?'?q='+encodeURIComponent(state.programOpenQuery.trim()):'')).catch(()=>null):null}
   catch(error){state.programMeta=null;state.programOpen=null;state.programError=error.message}
   finally{state.programLoading=false;if(state.route==='programs')render()}
 }
@@ -1394,17 +1404,19 @@ async function act(action,el){
       const scope={term:state.request.term,department:state.request.department};
       state.careerBusy=true;render();
       try{
-        const result=await api('career',{goal,...scope},AbortSignal.timeout(300000));
+        // Keywords only when the app says plainly that no AI is connected (the web version, or a PC without Codex).
+        let ai=true;try{ai=(await api('status')).connected!==false}catch{}
+        const result=ai?await api('career',{goal,...scope},AbortSignal.timeout(300000)):await api('career/match?'+new URLSearchParams({goal,...scope}));
         if(goal!==state.careerGoal.trim())throw new Error('진로가 변경됐어요. 새 진로로 다시 분석해 주세요.');
         store.saveCareerList(result);
         go('career-list');
-        flash('전공·교양 추천 목록을 저장했어요. 시간표에서 원하는 과목만 선택하세요.');
+        flash(result.source==='course-evidence-keywords'?'입력한 단어로 찾은 과목을 저장했어요.':'전공·교양 추천 목록을 저장했어요. 시간표에서 원하는 과목만 선택하세요.');
       }catch(error){flash(error.message,true)}finally{state.careerBusy=false;render()}
       break;
     }
-    case 'program-from-career':state.programGoal=state.careerGoal||store.data.careerRecommendations?.goal||'';go('programs');break;
+    case 'program-from-career':state.programGoal=state.careerGoal||store.data.careerRecommendations?.goal||'';state.programOpenQuery=state.programGoal;go('programs');break;
     case 'program-refresh':await refreshProgramMeta();break;
-    case 'program-open-more':state.programOpenLimit+=20;$('program-open-results').innerHTML=programOpenResults({open:state.programOpen,query:state.programOpenQuery,limit:state.programOpenLimit});break;
+    case 'program-open-more':state.programOpenLimit+=20;$('program-open-results').innerHTML=programOpenResults({open:state.programOpen,limit:state.programOpenLimit});break;
     case 'program-clear':try{programStore.clear();render()}catch{flash('저장된 비교과 추천을 지우지 못했어요.',true)}break;
     case 'program-evaluate':{
       if(state.programBusy||state.programLoading||!state.programMeta?.ready)break;
@@ -1480,7 +1492,7 @@ document.addEventListener('input',e=>{
   if(el.id==='note-title')state.noteTitle=el.value;
   if(el.id==='career-goal')state.careerGoal=el.value;
   if(el.id==='program-goal')state.programGoal=el.value;
-  if(el.id==='program-open-search'){state.programOpenQuery=el.value;state.programOpenLimit=20;$('program-open-results').innerHTML=programOpenResults({open:state.programOpen,query:el.value,limit:20})}
+  if(el.id==='program-open-search'){state.programOpenQuery=el.value;state.programOpenLimit=20;clearTimeout(programSearchTimer);programSearchTimer=setTimeout(()=>searchOpenPrograms(el.value),300)}
   if(el.id==='note-body')state.noteBody=el.value;
   if(el.id==='ai-note')r.note=el.value;
   if(el.form?.id==='event-form')readEventDraft(el.form);
