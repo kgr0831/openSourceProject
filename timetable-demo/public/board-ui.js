@@ -33,7 +33,8 @@ function postRow(post,now,activeId,showBoard){
     '<strong>'+esc(post.title)+'</strong><span class="post-preview">'+esc(post.content)+'</span><span class="post-foot">'+meta(post,now,showBoard)+counts(post)+'</span></a></li>';
 }
 export const stateBlock=(art,title,text,action='')=>'<div class="board-state">'+(art?'<span class="board-art" aria-hidden="true">'+icon(art)+'</span>':'')+'<h2>'+title+'</h2>'+(text?'<p>'+text+'</p>':'')+action+'</div>';
-export const signInBlock=()=>stateBlock('board','숭실대 학생끼리 쓰는 익명 게시판','',button('숭실대 계정으로 로그인','board-login','primary'));
+export const signInBlock=(what='board')=>what==='reviews'?stateBlock('star','숭실대 학생끼리 보는 강의평가','',button('숭실대 계정으로 로그인','board-login','primary')):
+  stateBlock('board','숭실대 학생끼리 쓰는 익명 게시판','',button('숭실대 계정으로 로그인','board-login','primary'));
 // 게시판 | 강의평가, the two halves of the tab.
 export const boardTabs=active=>'<nav class="hub-tabs board-tabs" aria-label="게시판 메뉴">'+[['board','게시판','board'],['reviews','강의평가','star']].map(([route,label,name])=>'<a href="#'+route+'" '+(route===active?'aria-current="page"':'')+'>'+icon(name)+label+'</a>').join('')+'</nav>';
 
