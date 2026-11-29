@@ -35,7 +35,7 @@ function reviewItem(r,now,withCourse){
 // 강의평가 home: find a course (this term's catalog, my timetable first) and the newest reviews.
 export function reviewsHome({status,query,courses,mine,mineLabel='내 시간표 과목',summary,recent,now=new Date()}){
   const head='<div class="board-head"><h1 tabindex="-1">강의평가</h1></div>';
-  if(status==='signed-out')return boardTabs('reviews')+head+signInBlock();
+  if(status==='signed-out')return boardTabs('reviews')+head+signInBlock('reviews');
   if(status==='unavailable')return boardTabs('reviews')+head+stateBlock('external','강의평가는 웹에서 열려요','');
   const q=query.trim(),found=q?courses.filter(c=>c.name.includes(q)||instructors(c).some(n=>n.includes(q))).slice(0,40):mine;
   const list=found.length?'<ul class="review-courses">'+found.map(c=>courseRow(c,summary[subjectId(c.id)])).join('')+'</ul>':
@@ -53,7 +53,7 @@ export const reviewResults=({query,courses,mine,summary})=>{
 
 // One course: the average, the most common answer to each question, then every review.
 export function coursePage({id,course,data,status,professor='',now=new Date()}){
-  if(status==='signed-out')return signInBlock();
+  if(status==='signed-out')return signInBlock('reviews');
   if(status==='unavailable')return stateBlock('external','강의평가는 웹에서 열려요','');
   if(status==='error')return stateBlock('alert','강의평을 불러오지 못했어요','',button('다시 시도','course-retry','secondary'));
   if(status!=='ready')return '<p class="board-status" role="status">불러오는 중…</p>';
