@@ -60,7 +60,7 @@ test('open programs are listed without AI, soonest deadline first, with only wha
   assert.deepEqual(data.programs.map(p=>p.title),['컴퓨터비전 실습 워크숍','AI 개발 멘토링']);
   assert.deepEqual(Object.keys(data.programs[0]).sort(),['applicationEndDate','category','department','id','sourceUrl','title']);
   const missing=await start(t,{programSource:{load:async()=>null}});
-  assert.deepEqual(await fetch(missing+'/api/programs/open').then(r=>r.json()),{ready:false,programs:[]});
+  assert.deepEqual(await fetch(missing+'/api/programs/open').then(r=>r.json()),{ready:false,query:'',programs:[]});
 });
 
 test('post times follow the board rules and counters appear only near the limit',async()=>{

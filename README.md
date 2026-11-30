@@ -14,6 +14,8 @@ SSU-PATH 공개 비교과 프로그램의 일일 수집은 독립 모듈 [비교
 
 ## 실행
 
+### Windows
+
 Windows에 **Google Chrome, Node.js 20.18.1 이상, Python 3.10 이상**이 필요합니다. AI 추천에는 **Codex CLI**도 필요합니다.
 
 1. 이 저장소를 내려받고 압축을 풉니다.
@@ -23,6 +25,23 @@ Windows에 **Google Chrome, Node.js 20.18.1 이상, Python 3.10 이상**이 필�
 5. **추천 시간표 보기**에서 추천안을 비교하고 학기 기간을 정해 저장합니다.
 
 **터미널 창을 닫거나 Ctrl+C를 누르면 데모가 종료됩니다.** LMS 구성 요소는 첫 실행 때 자동으로 준비합니다. 기본 시간표 추천과 LMS 일정은 Codex 연결 없이 이용할 수 있습니다. AI 요청은 생활 패턴 화면의 **문장으로 요청하고 싶다면**에서 이용합니다.
+
+### macOS
+
+**Node.js 20.18.1 이상**([nodejs.org](https://nodejs.org) 설치 파일 또는 Homebrew), **Python 3.10 이상**([python.org](https://www.python.org/downloads/macos/))이 필요합니다. LMS 연결에는 **Google Chrome** 또는 Microsoft Edge, AI 추천에는 **Codex CLI**가 필요합니다.
+
+1. 웹 버전의 **Mac 버전 받기**로 `campus-timetable-mac.zip`을 받아 압축을 풉니다.
+2. **시간표 데모 시작.command**를 더블클릭합니다. 터미널이 열리고, 처음 한 번은 구성 요소와 추천 엔진(OR-Tools)을 자동으로 설치합니다. 준비가 끝나면 Chrome(없으면 기본 브라우저)이 열립니다.
+3. LMS 자료 모으기는 **LMS 모아 시작.command**로 엽니다.
+
+이 파일들은 Apple 공증을 받지 않았습니다. 처음 열 때 "열 수 없음" 안내가 나오면 **시스템 설정 › 개인정보 보호 및 보안**에서 **그래도 열기**를 누른 뒤 다시 엽니다. 또는 터미널에서 직접 실행해도 됩니다.
+
+```bash
+cd ~/Downloads/campus-timetable
+bash "시간표 데모 시작.command"
+```
+
+**터미널 창을 닫거나 Control+C를 누르면 데모가 종료됩니다.** Mac에서는 학교 로그인 유지(다음 실행 때 자동 로그인)를 지원하지 않아, 앱을 다시 열면 숭실대 계정으로 다시 로그인합니다. 비교과 자료는 이 PC에 수집 결과가 없으면 웹 서버가 매일 모은 자료를 받아 씁니다.
 
 ## 내 LMS 일정을 캘린더에 반영하기
 

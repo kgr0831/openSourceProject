@@ -3,12 +3,28 @@ import {createHash} from 'node:crypto';
 import {koreanProgramDate,programStatus,officialProgramUrl} from './public/program-model.mjs';
 
 export const defaultProgramPath=new URL('../extracurricular-collector/output/programs.json',import.meta.url);
-export function createProgramSource({file=process.env.SSU_PROGRAMS_FILE||defaultProgramPath}={}){
+// The hosted site collects programs daily; a student's PC without its own collection reads that copy.
+export const remoteProgramUrl='https://3.34.22.56/api/programs/snapshot';
+export function createProgramSource(options={}){
+  const file=options.file||process.env.SSU_PROGRAMS_FILE||defaultProgramPath;
+  const url='url' in options?options.url:options.file||process.env.SSU_PROGRAMS_FILE?null:(process.env.SSU_PROGRAMS_URL??remoteProgramUrl);
+  // ponytail: one copy kept for half an hour in memory; the server refreshes once a day, so this is plenty.
+  let cached=null,cachedAt=0;
+  async function remote(){
+    if(!url)return null;
+    if(cached&&Date.now()-cachedAt<30*60*1000)return cached;
+    try{
+      const response=await fetch(url,{signal:AbortSignal.timeout(20000)});
+      if(!response.ok)return null;
+      const text=await response.text();if(text.length>32*1024*1024)return null;
+      cached=JSON.parse(text);cachedAt=Date.now();return cached;
+    }catch{return null}
+  }
   return {async load(){
     try{
       const info=await stat(file);if(info.size>32*1024*1024)throw Error('size');
       return JSON.parse(await readFile(file,'utf8'));
-    }catch(error){if(error.code==='ENOENT')return null;throw Error('비교과 자료를 읽지 못했어요. 잠시 후 다시 확인해 주세요.')}
+    }catch(error){if(error.code==='ENOENT')return remote();throw Error('비교과 자료를 읽지 못했어요. 잠시 후 다시 확인해 주세요.')}
   }};
 }
 function unavailable(reason,message){return {meta:{ready:false,reason,message,openCount:0,upcomingCount:0},programs:[]}}

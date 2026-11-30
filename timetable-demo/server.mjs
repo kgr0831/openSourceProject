@@ -1,6 +1,7 @@
 import {evaluateCareer} from './career.mjs';
 import {createProgramSource,prepareProgramData} from './program-data.mjs';
 import {evaluatePrograms} from './programs.mjs';
+import {careerByKeywords,programsByKeywords} from './keyword-match.mjs';
 import http from 'node:http';
 import {createHash,createHmac,randomBytes} from 'node:crypto';
 import {readFile} from 'node:fs/promises';
@@ -127,9 +128,20 @@ const server=http.createServer(async(req,res)=>{
     if(req.method==='GET' && url.pathname==='/api/programs/meta')return reply(res,200,prepareProgramData(await programSource.load(),programNow()).meta);
     // Open programs without AI, soonest deadline first: what the hosted site can show on its own.
     if(req.method==='GET' && url.pathname==='/api/programs/open'){
-      const data=prepareProgramData(await programSource.load(),programNow());
-      return reply(res,200,{ready:data.meta.ready,programs:data.programs.filter(p=>p.status==='open').sort((a,b)=>String(a.applicationEndDate).localeCompare(String(b.applicationEndDate))).slice(0,200)
-        .map(({id,title,department,category,applicationEndDate,sourceUrl})=>({id,title,department,category,applicationEndDate,sourceUrl}))});
+      // With ?q= the goal's words rank the open programs (title, type, description); without it, soonest deadline first.
+      const data=prepareProgramData(await programSource.load(),programNow()),open=data.programs.filter(p=>p.status==='open'),q=(url.searchParams.get('q')||'').slice(0,400);
+      const list=q.trim()?programsByKeywords(open,q):open.sort((a,b)=>String(a.applicationEndDate).localeCompare(String(b.applicationEndDate)));
+      return reply(res,200,{ready:data.meta.ready,query:q.trim(),programs:list.slice(0,200).map(({id,title,department,category,applicationEndDate,sourceUrl})=>({id,title,department,category,applicationEndDate,sourceUrl}))});
+    }
+    // The day's collected programs as they are, so a student's PC app can use the server's collection.
+    if(req.method==='GET' && url.pathname==='/api/programs/snapshot'){
+      const snapshot=await programSource.load();
+      return snapshot?reply(res,200,snapshot):reply(res,404,{error:'비교과 자료가 아직 없어요.'});
+    }
+    // Career courses by the goal's words, without AI: what the hosted site and a PC without Codex use.
+    if(req.method==='GET' && url.pathname==='/api/career/match'){
+      const scope={goal:url.searchParams.get('goal')??'',term:url.searchParams.get('term')||undefined,department:url.searchParams.get('department')||undefined};
+      return reply(res,200,careerByKeywords(scope,scheduler));
     }
     if(req.method==='GET' && url.pathname==='/api/meta'){
       const scope={term:url.searchParams.get('term')??defaultRequest.term,department:url.searchParams.get('department')??defaultRequest.department};
